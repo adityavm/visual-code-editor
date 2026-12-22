@@ -30,6 +30,11 @@
   --syn-type: var(--foam);
   --syn-tag: var(--foam);
   --syn-param: var(--iris);
+  /* Rosé Pine has no green; this one is tuned to sit with it. */
+  --green: #4f8f63;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --green: #8fc29b; }
 }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
@@ -60,6 +65,11 @@ header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 
 .card { width: 820px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .card.def { border-color: var(--accent); }
+.card.reviewed { border-color: var(--green); }
+.card.reviewed .head { background: color-mix(in srgb, var(--green) 22%, var(--surface)); border-bottom: 0; }
+.review { display: flex; gap: 4px; align-items: center; font: 12px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
+.review input { accent-color: var(--green); margin: 0; }
+.card.reviewed .review { color: var(--green); }
 .head { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); font: 12px ui-monospace, Menlo, monospace; cursor: grab; }
 .head .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .title { font-weight: 600; color: var(--accent); }

@@ -76,7 +76,7 @@ function autoEdges(nodes: AnyNode[], links: Map<string, Link[]>, explicit: Edge[
   for (const n of nodes) {
     if (n.type !== "code") continue;
     const rowOf = new Map<number, number>();
-    for (const [a, b] of n.data.windows)
+    for (const [a, b] of n.data.reviewed ? [] : n.data.windows)
       for (let i = a; i <= b; i++) {
         const line = n.data.rows[i].n;
         if (line !== undefined) rowOf.set(line, i);
@@ -110,7 +110,9 @@ function App({ mr }: { mr: Mr }) {
   const [ready, setReady] = useState(false);
   const [links, setLinksMap] = useState(() => new Map<string, Link[]>());
   const setLinks = useCallback((id: string, l: Link[]) => setLinksMap((m) => new Map(m).set(id, l)), []);
-  const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.windows.join(";")}` : "")).join("|");
+  const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.reviewed ? "" : n.data.windows.join(";")}` : "")).join("|");
+  const cards = nodes.filter((n) => n.type === "code" && n.data.kind === "file");
+  const reviewed = cards.filter((n) => n.type === "code" && n.data.reviewed).length;
   /* Keyed on windows, not nodes, so dragging doesn't recompute. */
   const auto = useMemo(() => autoEdges(nodes, links, edges), [visibleKey, links, edges]);
   const allEdges = useMemo(() => [...edges, ...auto], [edges, auto]);
@@ -147,7 +149,7 @@ function App({ mr }: { mr: Mr }) {
         </span>
         <span className="status">{status}</span>
         <span className="muted">
-          {mr.files.length} files · <span className="plus-n">+{added}</span> <span className="minus-n">−{removed}</span>
+          {reviewed}/{cards.length} reviewed · {mr.files.length} files · <span className="plus-n">+{added}</span> <span className="minus-n">−{removed}</span>
         </span>
       </header>
       <ReactFlow

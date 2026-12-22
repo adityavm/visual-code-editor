@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import type { Def, Link, Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
 import { type FileRows, gaps, type Gap, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
-export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; rows: Row[]; title: string; windows: Win[] };
+export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type AnyNode = CodeNodeT | PillNodeT;
@@ -269,7 +269,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   }
 
   return (
-    <div className={`card ${data.kind}`}>
+    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}`}>
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       <div className="head">
         {data.kind === "def" && <span className="title">{data.title}</span>}
@@ -284,13 +284,19 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             <span className="plus-n">+{file.added}</span> <span className="minus-n">−{file.removed}</span>
           </span>
         )}
+        {data.kind === "file" && (
+          <label className="review nodrag">
+            <input checked={!!data.reviewed} onChange={(e) => flow.updateNodeData(id, { reviewed: e.target.checked })} type="checkbox" />
+            Reviewed
+          </label>
+        )}
         {data.kind === "def" && (
           <button aria-label="Close" className="close nodrag" onClick={() => flow.deleteElements({ nodes: [{ id }] })}>
             ×
           </button>
         )}
       </div>
-      <div className="body nodrag">{body}</div>
+      {!data.reviewed && <div className="body nodrag">{body}</div>}
     </div>
   );
 }
