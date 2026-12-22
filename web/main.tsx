@@ -28,7 +28,7 @@ function initialNodes(mr: Mr): AnyNode[] {
     const id = `file:${f.path}`;
     const position = { x: 0, y: 0 };
     if (f.minimised || !f.rows) return { data: { file: f }, id, position, type: "pill" };
-    const data = { inMr: true, kind: "file" as const, path: f.path, rows: f.rows, title: "", windows: f.windows };
+    const data = { inMr: true, kind: "file" as const, path: f.path, reviewed: f.reviewed, rows: f.rows, title: "", windows: f.windows };
     return { data, dragHandle: ".head", id, position, type: "code" };
   });
 }

@@ -29,6 +29,7 @@ It opens `http://127.0.0.1:<port>` in your browser. Ctrl-C stops it. Pass `--no-
 - Click a name in TS/JS code to open its definition. The first lookup unpacks the head commit into your temp dir and loads TypeScript, which takes up to a minute. After that, lookups are instant.
 - Dashed lines join a usage to its definition when both are visible in different cards. They appear once TypeScript has loaded.
 - TS, JS and JSON are syntax highlighted (Rosé Pine). Other files are plain.
+- Tick Reviewed on a card to collapse it. This is saved in `~/.local/state/mr-canvas/`, and a file is unticked again if a later push changes its diff.
 - Hover a line and click `+` to comment. Comments and replies post to the MR as you.
 
 The MR is loaded once at startup. Restart to pick up new pushes.

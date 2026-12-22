@@ -18,9 +18,9 @@ if (!/^\d+$/.test(iid ?? "")) {
 const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).trim();
 console.log(`Loading !${iid}…`);
 const review = await loadMr(root, iid);
+const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
 const tree = extractTree(root, review.headSha);
 tree.catch((e: Error) => console.error(`Couldn't unpack head commit: ${e.message}`));
-const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
 const defs = definitions(root, tree, scripts);
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -70,9 +70,13 @@ const server = createServer(async (req, res) => {
       if (bad || !path.resolve(root, q("path")).startsWith(root + path.sep)) return send(400, { error: "Bad request" });
       return send(200, await defs.links(q("path"), ranges));
     }
-    if (url.pathname === "/api/comment" && req.method === "POST") {
-      if (req.headers.origin !== origin) return send(403, { error: "Bad origin" });
-      return send(200, await review.comment(parseComment(JSON.parse(await body(req)))));
+    if (req.method === "POST" && req.headers.origin !== origin) return send(403, { error: "Bad origin" });
+    if (url.pathname === "/api/comment" && req.method === "POST") return send(200, await review.comment(parseComment(JSON.parse(await body(req)))));
+    if (url.pathname === "/api/reviewed" && req.method === "POST") {
+      const { path: p, reviewed } = JSON.parse(await body(req)) as Record<string, unknown>;
+      if (typeof p !== "string" || typeof reviewed !== "boolean") return send(400, { error: "Bad request" });
+      await review.setReviewed(p, reviewed);
+      return send(200, {});
     }
     const file = path.join(dist, url.pathname === "/" ? "index.html" : path.normalize(url.pathname));
     if (!file.startsWith(dist)) return send(404, { error: "Not found" });

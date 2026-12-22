@@ -29,8 +29,8 @@ export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-const post = <T,>(c: NewComment) =>
-  getJson<T>("/api/comment", { body: JSON.stringify(c), headers: { "content-type": "application/json" }, method: "POST" });
+const post = <T,>(url: string, body: unknown) =>
+  getJson<T>(url, { body: JSON.stringify(body), headers: { "content-type": "application/json" }, method: "POST" });
 
 let chain: Promise<unknown> = Promise.resolve();
 /** Link lookups run one at a time so clicks and expansions get server time between them. */
@@ -125,7 +125,7 @@ function ThreadView({ thread }: { thread: Thread }) {
   const { setThreads } = useContext(Ctx);
   const [replying, setReplying] = useState(false);
   const reply = async (text: string) => {
-    const note = await post<Note>({ text, threadId: thread.id });
+    const note = await post<Note>("/api/comment", { text, threadId: thread.id } satisfies NewComment);
     setThreads((ts) => ts.map((t) => (t.id === thread.id ? { ...t, notes: [...t.notes, note] } : t)));
     setReplying(false);
   };
@@ -225,8 +225,18 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     }
   }
 
+  const setReviewed = async (reviewed: boolean) => {
+    flow.updateNodeData(id, { reviewed });
+    try {
+      await post("/api/reviewed", { path: data.path, reviewed });
+    } catch (e) {
+      flow.updateNodeData(id, { reviewed: !reviewed });
+      setStatus((e as Error).message);
+    }
+  };
+
   const postThread = async (r: Row, text: string) => {
-    const t = await post<Thread>({ n: r.n, o: r.o, path: data.path, text });
+    const t = await post<Thread>("/api/comment", { n: r.n, o: r.o, path: data.path, text } satisfies NewComment);
     setThreads((ts) => [...ts, t]);
     setComposer(null);
   };
@@ -286,7 +296,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         )}
         {data.kind === "file" && (
           <label className="review nodrag">
-            <input checked={!!data.reviewed} onChange={(e) => flow.updateNodeData(id, { reviewed: e.target.checked })} type="checkbox" />
+            <input checked={!!data.reviewed} onChange={(e) => setReviewed(e.target.checked)} type="checkbox" />
             Reviewed
           </label>
         )}
@@ -309,7 +319,7 @@ export function PillNode({ data, id }: NodeProps<PillNodeT>) {
   const expand = async () => {
     try {
       const { rows, windows } = await rowsFor(f.path);
-      flow.updateNode(id, { data: { inMr: true, kind: "file", path: f.path, rows, title: "", windows }, dragHandle: ".head", type: "code" } as Partial<AnyNode>);
+      flow.updateNode(id, { data: { inMr: true, kind: "file", path: f.path, reviewed: f.reviewed, rows, title: "", windows }, dragHandle: ".head", type: "code" } as Partial<AnyNode>);
     } catch (e) {
       setStatus((e as Error).message);
     }

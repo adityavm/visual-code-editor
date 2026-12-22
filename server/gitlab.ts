@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
@@ -35,8 +37,9 @@ type GlNote = {
 type GlDiscussion = { id: string; notes: GlNote[] };
 type GlDiff = { deleted_file: boolean; diff: string; new_file: boolean; new_path: string; old_path: string; renamed_file: boolean; too_large?: boolean };
 type Refs = { base_sha: string; head_sha: string; start_sha: string };
-type GlMr = { author: { name: string }; diff_refs: Refs; iid: number; source_branch: string; target_branch: string; title: string; web_url: string };
+type GlMr = { author: { name: string }; diff_refs: Refs; iid: number; project_id: number; source_branch: string; target_branch: string; title: string; web_url: string };
 
+const STATE_DIR = path.join(os.homedir(), ".local", "state", "mr-canvas");
 const TS_LIB = path.dirname(fileURLToPath(import.meta.resolve("typescript")));
 const MAX_FILE = 2_000_000;
 
@@ -69,6 +72,7 @@ export type Review = {
   comment: (c: NewComment) => Promise<Note | Thread>;
   headSha: string;
   rows: (p: string) => Promise<FileRows>;
+  setReviewed: (p: string, on: boolean) => Promise<void>;
   view: Mr;
 };
 
@@ -94,6 +98,10 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
   ]);
   const attrs = await minimised(root, head, diffs.map((d) => d.new_path));
   const diffOf = new Map(diffs.map((d) => [d.new_path, d.diff]));
+  /* Path → hash of the reviewed diff, so a new push to that file clears it. */
+  const stateFile = path.join(STATE_DIR, `${mr.project_id}-${mr.iid}.json`);
+  const saved = JSON.parse(await readFile(stateFile, "utf8").catch(() => "{}")) as Record<string, string>;
+  const hashOf = (p: string) => createHash("sha1").update(diffOf.get(p) ?? "").digest("hex");
 
   async function content(p: string): Promise<string | null> {
     const abs = path.resolve(root, p);
@@ -118,6 +126,7 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
         oldPath: d.old_path,
         path: d.new_path,
         removed: count(d.diff, "-"),
+        reviewed: saved[d.new_path] === hashOf(d.new_path),
         rows: view?.rows ?? null,
         status,
         windows: view?.windows ?? [],
@@ -129,6 +138,16 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
     const file = files.find((f) => f.path === p);
     const head = file?.status === "deleted" ? null : await content(p);
     return highlight(p, fullRows(diffOf.get(p) ?? "", head));
+  }
+
+  async function setReviewed(p: string, on: boolean): Promise<void> {
+    const file = files.find((f) => f.path === p);
+    if (!file) throw new Error("File not in MR");
+    file.reviewed = on;
+    if (on) saved[p] = hashOf(p);
+    else delete saved[p];
+    await mkdir(STATE_DIR, { recursive: true });
+    await writeFile(stateFile, JSON.stringify(saved, null, 2));
   }
 
   async function comment(c: NewComment): Promise<Note | Thread> {
@@ -159,6 +178,7 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
     comment,
     headSha: head,
     rows,
+    setReviewed,
     view: {
       author: mr.author.name,
       files,

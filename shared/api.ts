@@ -11,6 +11,7 @@ export type MrFile = {
   oldPath: string;
   path: string;
   removed: number;
+  reviewed: boolean;
   rows: Row[] | null;
   status: "added" | "deleted" | "modified" | "renamed";
   windows: Win[];
