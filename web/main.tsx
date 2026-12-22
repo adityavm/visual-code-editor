@@ -14,9 +14,9 @@ import {
   type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Mr, Thread } from "../shared/api.ts";
+import type { Link, Mr, Thread } from "../shared/api.ts";
 import { type AnyNode, CodeNode, Ctx, getJson, PillNode, WIDTH } from "./CodeNode.tsx";
 import "./style.css";
 
@@ -28,7 +28,7 @@ function initialNodes(mr: Mr): AnyNode[] {
     const id = `file:${f.path}`;
     const position = { x: 0, y: 0 };
     if (f.minimised || !f.rows) return { data: { file: f }, id, position, type: "pill" };
-    const data = { inMr: true, kind: "file" as const, links: [], path: f.path, rows: f.rows, title: "", windows: f.windows };
+    const data = { inMr: true, kind: "file" as const, path: f.path, rows: f.rows, title: "", windows: f.windows };
     return { data, dragHandle: ".head", id, position, type: "code" };
   });
 }
@@ -69,12 +69,58 @@ function pushDown(prev: AnyNode[], next: AnyNode[], changes: NodeChange<AnyNode>
   return next;
 }
 
+/** Usage → definition name line when both show in different cards; drawn under cards to cut clutter. */
+function autoEdges(nodes: AnyNode[], links: Map<string, Link[]>, explicit: Edge[]): Edge[] {
+  const byPath = new Map<string, { id: string; rowOf: Map<number, number> }[]>();
+  const rowsOf = new Map<string, Map<number, number>>();
+  for (const n of nodes) {
+    if (n.type !== "code") continue;
+    const rowOf = new Map<number, number>();
+    for (const [a, b] of n.data.windows)
+      for (let i = a; i <= b; i++) {
+        const line = n.data.rows[i].n;
+        if (line !== undefined) rowOf.set(line, i);
+      }
+    rowsOf.set(n.id, rowOf);
+    byPath.set(n.data.path, [...(byPath.get(n.data.path) ?? []), { id: n.id, rowOf }]);
+  }
+  const clicked = new Set(explicit.map((e) => `${e.source}>${e.target}`));
+  const out = new Map<string, Edge>();
+  for (const [source, list] of links) {
+    const sourceRows = rowsOf.get(source);
+    for (const { def, line } of sourceRows ? list : []) {
+      const r = sourceRows?.get(line);
+      for (const target of r === undefined ? [] : (byPath.get(def.path) ?? [])) {
+        const j = target.rowOf.get(def.nameLine);
+        /* ponytail: one edge per definition per card (first usage); fan out to every usage if wanted. */
+        const key = `${source}>${target.id}:${j}`;
+        if (j === undefined || target.id === source || clicked.has(`${source}>${target.id}`) || out.has(key)) continue;
+        out.set(key, { className: "auto", focusable: false, id: `auto:${key}`, selectable: false, source, sourceHandle: `r${r}`, target: target.id, targetHandle: `t${j}` });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
 function App({ mr }: { mr: Mr }) {
   const [nodes, setNodes] = useState<AnyNode[]>(() => initialNodes(mr));
   const [edges, , onEdgesChange] = useEdgesState<Edge>([]);
   const [threads, setThreads] = useState<Thread[]>(mr.threads);
   const [status, setStatus] = useState("");
   const [ready, setReady] = useState(false);
+  const [links, setLinksMap] = useState(() => new Map<string, Link[]>());
+  const setLinks = useCallback((id: string, l: Link[]) => setLinksMap((m) => new Map(m).set(id, l)), []);
+  const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.windows.join(";")}` : "")).join("|");
+  /* Keyed on windows, not nodes, so dragging doesn't recompute. */
+  const auto = useMemo(() => autoEdges(nodes, links, edges), [visibleKey, links, edges]);
+  const allEdges = useMemo(() => [...edges, ...auto], [edges, auto]);
+  const handles = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    const add = (id: string, h?: string | null) => h && m.set(id, (m.get(id) ?? new Set()).add(h));
+    for (const e of allEdges) add(e.source, e.sourceHandle), add(e.target, e.targetHandle);
+    return m;
+  }, [allEdges]);
+  const shared = useMemo(() => ({ handles, mr, setLinks, setStatus, setThreads, threads }), [handles, mr, setLinks, threads]);
   const initialized = useNodesInitialized();
   const { fitView } = useReactFlow();
 
@@ -90,7 +136,7 @@ function App({ mr }: { mr: Mr }) {
   const removed = mr.files.reduce((s, f) => s + f.removed, 0);
 
   return (
-    <Ctx.Provider value={{ mr, setStatus, setThreads, threads }}>
+    <Ctx.Provider value={shared}>
       <header>
         <a href={mr.webUrl} rel="noreferrer" target="_blank">
           !{mr.iid}
@@ -108,7 +154,7 @@ function App({ mr }: { mr: Mr }) {
         className={ready ? "" : "pending"}
         colorMode="system"
         deleteKeyCode={null}
-        edges={edges}
+        edges={allEdges}
         maxZoom={2}
         minZoom={0.05}
         nodes={nodes}

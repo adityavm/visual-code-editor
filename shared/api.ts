@@ -1,6 +1,9 @@
 import type { Row, Win } from "./diff.ts";
 
-export type Def = { endLine: number; line: number; path: string };
+/** line..endLine is the whole declaration; nameLine is where its name sits. */
+export type Def = { endLine: number; line: number; nameLine: number; path: string };
+
+export type Link = { col: number; def: Def; line: number };
 
 export type MrFile = {
   added: number;

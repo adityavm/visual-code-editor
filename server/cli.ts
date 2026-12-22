@@ -20,7 +20,8 @@ console.log(`Loading !${iid}…`);
 const review = await loadMr(root, iid);
 const tree = extractTree(root, review.headSha);
 tree.catch((e: Error) => console.error(`Couldn't unpack head commit: ${e.message}`));
-const define = definitions(root, tree);
+const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
+const defs = definitions(root, tree, scripts);
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const TYPES: Record<string, string> = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml" };
@@ -59,7 +60,15 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/rows") return send(200, await review.rows(q("path")));
     if (url.pathname === "/api/def") {
       if (!path.resolve(root, q("path")).startsWith(root + path.sep)) return send(400, { error: "Bad path" });
-      return send(200, await define(q("path"), Number(q("line")), Number(q("col"))));
+      return send(200, await defs.find(q("path"), Number(q("line")), Number(q("col"))));
+    }
+    if (url.pathname === "/api/links") {
+      const ranges = q("ranges")
+        .split(",")
+        .map((r) => r.split("-").map(Number) as [number, number]);
+      const bad = ranges.some(([a, b]) => !Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a);
+      if (bad || !path.resolve(root, q("path")).startsWith(root + path.sep)) return send(400, { error: "Bad request" });
+      return send(200, await defs.links(q("path"), ranges));
     }
     if (url.pathname === "/api/comment" && req.method === "POST") {
       if (req.headers.origin !== origin) return send(403, { error: "Bad origin" });

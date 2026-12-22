@@ -1,14 +1,22 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import type { Def, Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
-import { type FileRows, gaps, type Gap, reveal, type Row, type Win, windowFor } from "../shared/diff.ts";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import type { Def, Link, Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
+import { type FileRows, gaps, type Gap, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
-export type CodeData = { inMr: boolean; kind: "def" | "file"; links: number[]; path: string; rows: Row[]; title: string; windows: Win[] };
+export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type AnyNode = CodeNodeT | PillNodeT;
 
-export type Shared = { mr: Mr; setStatus: (s: string) => void; setThreads: (f: (t: Thread[]) => Thread[]) => void; threads: Thread[] };
+export type Shared = {
+  /** Handle ids each node must render, derived from the edges. */
+  handles: Map<string, Set<string>>;
+  mr: Mr;
+  setLinks: (id: string, links: Link[]) => void;
+  setStatus: (s: string) => void;
+  setThreads: (f: (t: Thread[]) => Thread[]) => void;
+  threads: Thread[];
+};
 export const Ctx = createContext<Shared>(null as unknown as Shared);
 
 export const WIDTH = 820;
@@ -23,6 +31,16 @@ export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 const post = <T,>(c: NewComment) =>
   getJson<T>("/api/comment", { body: JSON.stringify(c), headers: { "content-type": "application/json" }, method: "POST" });
+
+let chain: Promise<unknown> = Promise.resolve();
+/** Link lookups run one at a time so clicks and expansions get server time between them. */
+function queued<T>(f: () => Promise<T>): Promise<T> {
+  const p = chain.then(f);
+  chain = p.catch(() => undefined);
+  return p;
+}
+
+export const isScript = (path: string) => /\.[cm]?[jt]sx?$/.test(path);
 
 const rowsCache = new Map<string, Promise<FileRows>>();
 export function rowsFor(path: string): Promise<FileRows> {
@@ -48,26 +66,22 @@ function freeSpot(nodes: AnyNode[], at: XYPosition, w: number, h: number): XYPos
   return { x, y: at.y };
 }
 
-const KEYWORDS = new Set(
-  "as async await break case catch class const continue default delete do else enum export extends false finally for from function if implements import in instanceof interface let new null of private protected public readonly return static super switch this throw true try type typeof undefined var void while yield".split(
-    " ",
-  ),
-);
+const TOKEN_CLASS: Record<number, string> = { 1: "c", 3: "k", 4: "n", 6: "s", 7: "s", 11: "t", 12: "t", 13: "t", 15: "t", 16: "t", 17: "p", 18: "k", 19: "x", 20: "x", 21: "x", 22: "p", 24: "s", 25: "n" };
 
-function Code({ onPick, s }: { onPick?: (col: number, el: HTMLElement) => void; s: string }) {
-  if (!onPick) return <>{s}</>;
+function Code({ k, onPick, s }: { k?: Tok[]; onPick?: (col: number, el: HTMLElement) => void; s: string }) {
+  if (!k) return <>{s}</>;
   const out: ReactNode[] = [];
   let last = 0;
-  for (const m of s.matchAll(/(?<![\w$])[A-Za-z_$][\w$]*/g)) {
-    if (KEYWORDS.has(m[0])) continue;
-    const col = m.index;
+  for (const [col, len, type] of k) {
+    if (col < last) continue;
+    const pick = onPick && NAMES.has(type);
     out.push(
       s.slice(last, col),
-      <span className="id" key={col} onClick={(e) => onPick(col, e.currentTarget)}>
-        {m[0]}
+      <span className={`tk-${TOKEN_CLASS[type] ?? "i"}${pick ? " id" : ""}`} key={col} onClick={pick ? (e) => onPick(col, e.currentTarget) : undefined}>
+        {s.slice(col, col + len)}
       </span>,
     );
-    last = col + m[0].length;
+    last = col + len;
   }
   out.push(s.slice(last));
   return <>{out}</>;
@@ -148,14 +162,41 @@ function GapRow({ gap, onReveal, windows }: { gap: Gap; onReveal: (how: "all" | 
 let warm = false;
 
 export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
-  const { mr, setStatus, setThreads, threads } = useContext(Ctx);
+  const { handles, mr, setLinks, setStatus, setThreads, threads } = useContext(Ctx);
   const flow = useReactFlow<AnyNode>();
   const updateInternals = useUpdateNodeInternals();
   const [composer, setComposer] = useState<number | null>(null);
   const file = mr.files.find((f) => f.path === data.path);
   const total = data.rows.length;
 
-  useEffect(() => updateInternals(id), [composer, data.links, data.windows, id, threads, updateInternals]);
+  const hs = handles.get(id);
+  const handleKey = [...(hs ?? [])].sort().join();
+  const pickable = isScript(data.path);
+  const ranges = useMemo(
+    () =>
+      data.windows
+        .map(([a, b]) => {
+          const ns = data.rows.slice(a, b + 1).flatMap((r) => (r.n === undefined ? [] : [r.n]));
+          return ns.length ? `${ns[0]}-${ns.at(-1)}` : "";
+        })
+        .filter(Boolean)
+        .join(","),
+    [data.rows, data.windows],
+  );
+
+  useEffect(() => updateInternals(id), [composer, data.windows, handleKey, id, threads, updateInternals]);
+
+  useEffect(() => {
+    if (!pickable || !ranges) return;
+    let live = true;
+    queued(() => getJson<Link[]>(`/api/links?path=${encodeURIComponent(data.path)}&ranges=${ranges}`)).then(
+      (links) => live && setLinks(id, links),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [data.path, id, pickable, ranges, setLinks]);
 
   async function open(row: number, col: number, el: HTMLElement) {
     const line = data.rows[row].n as number;
@@ -174,14 +215,10 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         const at = { x: me.position.x + (me.measured?.width ?? WIDTH) + 80, y: flow.screenToFlowPosition({ x: rect.right, y: rect.top }).y - 40 };
         const position = freeSpot(flow.getNodes(), at, WIDTH, (win[1] - win[0] + 1) * ROW_H + 80);
         const inMr = mr.files.some((f) => f.path === def.path);
-        flow.addNodes({ data: { inMr, kind: "def", links: [], path: def.path, rows, title: el.textContent ?? "", windows: [win] }, dragHandle: ".head", id: target, position, type: "code" });
+        flow.addNodes({ data: { inMr, kind: "def", path: def.path, rows, title: el.textContent ?? "", windows: [win] }, dragHandle: ".head", id: target, position, type: "code" });
       }
-      flow.updateNodeData(id, (n) => {
-        const links = (n.data as CodeData).links;
-        return { links: links.includes(row) ? links : [...links, row] };
-      });
       const edge = `${id}>${row}>${target}`;
-      if (!flow.getEdge(edge)) setTimeout(() => flow.addEdges({ id: edge, markerEnd: { type: MarkerType.ArrowClosed }, source: id, sourceHandle: `r${row}`, target, zIndex: 1000 }));
+      if (!flow.getEdge(edge)) flow.addEdges({ id: edge, markerEnd: { type: MarkerType.ArrowClosed }, source: id, sourceHandle: `r${row}`, target, targetHandle: "head", zIndex: 1000 });
       setStatus("");
     } catch (e) {
       setStatus((e as Error).message);
@@ -194,7 +231,6 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     setComposer(null);
   };
 
-  const pickable = /\.[cm]?[jt]sx?$/.test(data.path);
   const threadsAt = (r: Row) =>
     threads.filter((t) => t.path === data.path && (t.newLine !== null ? r.t !== "-" && r.n === t.newLine : r.t === "-" && r.o === t.oldLine));
 
@@ -221,9 +257,10 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
           )}
           <span className="code">
             {r.t}
-            <Code onPick={pickable && r.n !== undefined ? (col, el) => open(i, col, el) : undefined} s={r.s} />
+            <Code k={r.k} onPick={pickable && r.n !== undefined ? (col, el) => open(i, col, el) : undefined} s={r.s} />
           </span>
-          {data.links.includes(i) && <Handle id={`r${i}`} isConnectable={false} position={Position.Right} type="source" />}
+          {hs?.has(`r${i}`) && <Handle id={`r${i}`} isConnectable={false} position={Position.Right} type="source" />}
+          {hs?.has(`t${i}`) && <Handle id={`t${i}`} isConnectable={false} position={Position.Left} type="target" />}
         </div>,
         ...threadsAt(r).map((t) => <ThreadView key={t.id} thread={t} />),
       );
@@ -233,7 +270,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
 
   return (
     <div className={`card ${data.kind}`}>
-      {data.kind === "def" && <Handle isConnectable={false} position={Position.Left} type="target" />}
+      {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       <div className="head">
         {data.kind === "def" && <span className="title">{data.title}</span>}
         <span className="path">
@@ -266,7 +303,7 @@ export function PillNode({ data, id }: NodeProps<PillNodeT>) {
   const expand = async () => {
     try {
       const { rows, windows } = await rowsFor(f.path);
-      flow.updateNode(id, { data: { inMr: true, kind: "file", links: [], path: f.path, rows, title: "", windows }, dragHandle: ".head", type: "code" } as Partial<AnyNode>);
+      flow.updateNode(id, { data: { inMr: true, kind: "file", path: f.path, rows, title: "", windows }, dragHandle: ".head", type: "code" } as Partial<AnyNode>);
     } catch (e) {
       setStatus((e as Error).message);
     }

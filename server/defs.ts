@@ -4,7 +4,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
-import type { Def } from "../shared/api.ts";
+import type { Def, Link } from "../shared/api.ts";
+import { NAMES, type Tok } from "../shared/diff.ts";
+import { tokenize } from "./highlight.ts";
 
 /** Cached per sha under tmpdir, so reruns skip the unpack. */
 export async function extractTree(root: string, sha: string): Promise<string> {
@@ -26,8 +28,13 @@ export async function extractTree(root: string, sha: string): Promise<string> {
 
 type Service = { ls: ts.LanguageService; roots: Set<string> };
 
+export type Definitions = {
+  find: (rel: string, line: number, col: number) => Promise<Def[]>;
+  links: (rel: string, ranges: [number, number][]) => Promise<Link[]>;
+};
+
 /** Source comes from the unpacked head tree; node_modules and gitignored files come from the local checkout. */
-export function definitions(root: string, tree: Promise<string>): (rel: string, line: number, col: number) => Promise<Def[]> {
+export function definitions(root: string, tree: Promise<string>, seed: string[]): Definitions {
   const registry = ts.createDocumentRegistry();
   const services = new Map<string, Service>();
   let dir = "";
@@ -62,7 +69,7 @@ export function definitions(root: string, tree: Promise<string>): (rel: string, 
     const cfg = ts.findConfigFile(path.dirname(file), host.fileExists) ?? "";
     const known = services.get(cfg);
     if (known) return known;
-    /* Only the clicked files are roots, so the program loads just their imports. */
+    /* Roots are only MR and clicked files, so the program loads just their imports. */
     const options = cfg
       ? ts.parseJsonConfigFileContent(ts.readConfigFile(cfg, read).config, { ...host, readDirectory: () => [] }, path.dirname(cfg)).options
       : { allowJs: true };
@@ -88,23 +95,60 @@ export function definitions(root: string, tree: Promise<string>): (rel: string, 
     return s;
   }
 
-  const lineOf = (text: string, pos: number) => text.slice(0, pos).split("\n").length;
   const clientPath = (f: string) => (f.startsWith(root + path.sep) ? path.relative(root, f) : f);
+  const cache = new Map<string, Def | null>();
+  const tokens = new Map<string, Tok[][]>();
 
-  return async (rel, line, col) => {
-    dir = await tree;
+  let seeded = false;
+  function defAt(rel: string, line: number, col: number): Def | null {
+    const key = `${rel}:${line}:${col}`;
+    if (cache.has(key)) return cache.get(key) ?? null;
+    /* Any change to the root list rebuilds the whole program, so add all MR files at once and later ones only if missing. */
+    if (!seeded) for (const f of seed) service(path.join(root, f)).roots.add(path.join(root, f));
+    seeded = true;
     const file = path.join(root, rel);
-    const text = read(file);
-    if (text === undefined) return [];
     const s = service(file);
-    s.roots.add(file);
-    let pos = 0;
-    for (let i = 1; i < line; i++) pos = text.indexOf("\n", pos) + 1;
-    /* ponytail: first definition only; list all if overloads matter. */
-    return (s.ls.getDefinitionAtPosition(file, pos + col) ?? []).slice(0, 1).map((d) => {
-      const span = d.contextSpan ?? d.textSpan;
-      const t = read(d.fileName) ?? "";
-      return { endLine: lineOf(t, span.start + span.length), line: lineOf(t, span.start), path: clientPath(d.fileName) };
-    });
+    if (!s.roots.has(file) && !s.ls.getProgram()?.getSourceFile(file)) s.roots.add(file);
+    const program = s.ls.getProgram();
+    const src = program?.getSourceFile(file);
+    let def: Def | null = null;
+    if (program && src && line <= src.getLineStarts().length) {
+      /* ponytail: first definition only; list all if overloads matter. */
+      const d = s.ls.getDefinitionAtPosition(file, ts.getPositionOfLineAndCharacter(src, line - 1, col))?.[0];
+      const target = d && program.getSourceFile(d.fileName);
+      if (d && target) {
+        const span = d.contextSpan ?? d.textSpan;
+        const lineOf = (pos: number) => target.getLineAndCharacterOfPosition(pos).line + 1;
+        def = { endLine: lineOf(span.start + span.length), line: lineOf(span.start), nameLine: lineOf(d.textSpan.start), path: clientPath(d.fileName) };
+      }
+    }
+    cache.set(key, def);
+    return def;
+  }
+
+  return {
+    find: async (rel, line, col) => {
+      dir = await tree;
+      const def = defAt(rel, line, col);
+      return def ? [def] : [];
+    },
+    links: async (rel, ranges) => {
+      dir = await tree;
+      const text = read(path.join(root, rel));
+      if (text === undefined) return [];
+      const lines = text.split("\n");
+      let toks = tokens.get(rel);
+      if (!toks) tokens.set(rel, (toks = tokenize(path.extname(rel), lines)));
+      const out: Link[] = [];
+      /* ponytail: caps lines per request so a fully expanded huge file can't stall the server; batch if it matters. */
+      let budget = 2000;
+      for (const [a, b] of ranges)
+        for (let line = a; line <= Math.min(b, lines.length) && budget-- > 0; line++)
+          for (const [col, , type] of toks[line - 1]) {
+            const def = NAMES.has(type) ? defAt(rel, line, col) : null;
+            if (def && !(def.path === rel && def.nameLine === line)) out.push({ col, def, line });
+          }
+      return out;
+    },
   };
 }
