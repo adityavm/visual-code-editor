@@ -9,8 +9,10 @@ Needs Node 24+, an authenticated `glab`, and git 2.40+.
 ```bash
 pnpm install
 pnpm build
-pnpm link --global
+ln -s "$PWD/server/cli.ts" ~/.local/bin/mr-canvas
 ```
+
+Any directory on your `PATH` works in place of `~/.local/bin`. pnpm 11 has no `pnpm link --global`.
 
 ## Use
 
