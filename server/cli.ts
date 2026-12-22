@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NewComment } from "../shared/api.ts";
-import { definitions, extractTree } from "./defs.ts";
+import { startDefinitions } from "./defs.ts";
 import { loadMr, sh } from "./gitlab.ts";
 
 const [iid, ...flags] = process.argv.slice(2);
@@ -19,9 +19,7 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 console.log(`Loading !${iid}…`);
 const review = await loadMr(root, iid);
 const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
-const tree = extractTree(root, review.headSha);
-tree.catch((e: Error) => console.error(`Couldn't unpack head commit: ${e.message}`));
-const defs = definitions(root, tree, scripts);
+const defs = startDefinitions(root, review.headSha, scripts);
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const TYPES: Record<string, string> = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml" };

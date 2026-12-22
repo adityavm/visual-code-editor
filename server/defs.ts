@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import ts from "typescript";
 import type { Def, Link } from "../shared/api.ts";
 import { NAMES, type Tok } from "../shared/diff.ts";
@@ -151,4 +152,31 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
       return out;
     },
   };
+}
+
+/** TypeScript work is synchronous and slow to warm up, so it runs off the request thread. */
+export function startDefinitions(root: string, sha: string, seed: string[]): Definitions {
+  const worker = new Worker(new URL("./defs-worker.ts", import.meta.url), { workerData: { root, seed, sha } });
+  const pending = new Map<number, { reject: (e: Error) => void; resolve: (v: never) => void }>();
+  let seq = 0;
+  let stopped: Error | null = null;
+  worker.on("message", ({ error, id, result }: { error?: string; id: number; result: never }) => {
+    const p = pending.get(id);
+    pending.delete(id);
+    if (error) p?.reject(new Error(error));
+    else p?.resolve(result);
+  });
+  worker.on("exit", (code) => {
+    stopped = new Error(`TypeScript worker stopped (exit ${code})`);
+    console.error(stopped.message);
+    for (const p of pending.values()) p.reject(stopped);
+    pending.clear();
+  });
+  const call = <T>(method: keyof Definitions, args: unknown[]) =>
+    new Promise<T>((resolve, reject) => {
+      if (stopped) return reject(stopped);
+      pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
+      worker.postMessage({ args, id: seq, method });
+    });
+  return { find: (...a) => call("find", a), links: (...a) => call("links", a) };
 }
