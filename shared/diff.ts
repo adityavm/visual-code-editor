@@ -1,5 +1,11 @@
-/** n/o = new/old line number; t = diff marker. */
-export type Row = { n?: number; o?: number; s: string; t: " " | "+" | "-" };
+/** Syntax token: column, length and a ts.ClassificationType number. */
+export type Tok = [number, number, number];
+
+/** ts.ClassificationType values for names: identifiers, types, params, JSX. */
+export const NAMES = new Set([2, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22]);
+
+/** n/o = new/old line number; t = diff marker; k = syntax tokens. */
+export type Row = { k?: Tok[]; n?: number; o?: number; s: string; t: " " | "+" | "-" };
 
 /** Inclusive row-index range that is shown. */
 export type Win = [number, number];

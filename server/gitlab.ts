@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
 import { type FileRows, fullRows } from "../shared/diff.ts";
+import { highlight } from "./highlight.ts";
 
 export function sh(cmd: string, args: string[], cwd: string, input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -110,7 +111,7 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
     diffs.map(async (d): Promise<MrFile> => {
       const reason = d.too_large ? "too large" : d.diff.startsWith("Binary files") ? "binary" : (attrs.get(d.new_path) ?? null);
       const status = d.new_file ? "added" : d.deleted_file ? "deleted" : d.renamed_file ? "renamed" : "modified";
-      const view = reason ? null : fullRows(d.diff, status === "deleted" ? null : await content(d.new_path));
+      const view = reason ? null : highlight(d.new_path, fullRows(d.diff, status === "deleted" ? null : await content(d.new_path)));
       return {
         added: count(d.diff, "+"),
         minimised: reason,
@@ -126,8 +127,8 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
 
   async function rows(p: string): Promise<FileRows> {
     const file = files.find((f) => f.path === p);
-    if (file?.status === "deleted") return fullRows(diffOf.get(p) ?? "", null);
-    return fullRows(diffOf.get(p) ?? "", await content(p));
+    const head = file?.status === "deleted" ? null : await content(p);
+    return highlight(p, fullRows(diffOf.get(p) ?? "", head));
   }
 
   async function comment(c: NewComment): Promise<Note | Thread> {
