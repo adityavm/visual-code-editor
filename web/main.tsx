@@ -76,7 +76,7 @@ function autoEdges(nodes: AnyNode[], links: Map<string, Link[]>, explicit: Edge[
   for (const n of nodes) {
     if (n.type !== "code") continue;
     const rowOf = new Map<number, number>();
-    for (const [a, b] of n.data.reviewed ? [] : n.data.windows)
+    for (const [a, b] of n.data.windows)
       for (let i = a; i <= b; i++) {
         const line = n.data.rows[i].n;
         if (line !== undefined) rowOf.set(line, i);
@@ -102,6 +102,19 @@ function autoEdges(nodes: AnyNode[], links: Map<string, Link[]>, explicit: Edge[
   return [...out.values()];
 }
 
+/** Reviewed cards hide their rows, so their edges move to the header. */
+function collapse(edges: Edge[], reviewed: Set<string>): Edge[] {
+  const seen = new Set<string>();
+  return edges.flatMap((e) => {
+    const sourceHandle = reviewed.has(e.source) ? "out" : e.sourceHandle;
+    const targetHandle = reviewed.has(e.target) ? "in" : e.targetHandle;
+    const key = `${e.source}:${sourceHandle}>${e.target}:${targetHandle}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...e, sourceHandle, targetHandle }];
+  });
+}
+
 function App({ mr }: { mr: Mr }) {
   const [nodes, setNodes] = useState<AnyNode[]>(() => initialNodes(mr));
   const [edges, , onEdgesChange] = useEdgesState<Edge>([]);
@@ -110,12 +123,13 @@ function App({ mr }: { mr: Mr }) {
   const [ready, setReady] = useState(false);
   const [links, setLinksMap] = useState(() => new Map<string, Link[]>());
   const setLinks = useCallback((id: string, l: Link[]) => setLinksMap((m) => new Map(m).set(id, l)), []);
-  const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.reviewed ? "" : n.data.windows.join(";")}` : "")).join("|");
+  const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.windows.join(";")}` : "")).join("|");
+  const reviewedKey = nodes.flatMap((n) => (n.type === "code" && n.data.reviewed ? [n.id] : [])).join("|");
   const cards = nodes.filter((n) => n.type === "code" && n.data.kind === "file");
   const reviewed = cards.filter((n) => n.type === "code" && n.data.reviewed).length;
   /* Keyed on windows, not nodes, so dragging doesn't recompute. */
   const auto = useMemo(() => autoEdges(nodes, links, edges), [visibleKey, links, edges]);
-  const allEdges = useMemo(() => [...edges, ...auto], [edges, auto]);
+  const allEdges = useMemo(() => collapse([...edges, ...auto], new Set(reviewedKey.split("|"))), [edges, auto, reviewedKey]);
   const handles = useMemo(() => {
     const m = new Map<string, Set<string>>();
     const add = (id: string, h?: string | null) => h && m.set(id, (m.get(id) ?? new Set()).add(h));

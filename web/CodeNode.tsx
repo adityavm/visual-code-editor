@@ -281,6 +281,8 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   return (
     <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}`}>
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
+      {hs?.has("in") && <Handle id="in" isConnectable={false} position={Position.Left} type="target" />}
+      {hs?.has("out") && <Handle id="out" isConnectable={false} position={Position.Right} type="source" />}
       <div className="head">
         {data.kind === "def" && <span className="title">{data.title}</span>}
         <span className="path">
