@@ -56,9 +56,10 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname === "/api/mr") return send(200, review.view);
     if (url.pathname === "/api/rows") return send(200, await review.rows(q("path")));
-    if (url.pathname === "/api/def") {
+    if (url.pathname === "/api/def" || url.pathname === "/api/refs") {
       if (!path.resolve(root, q("path")).startsWith(root + path.sep)) return send(400, { error: "Bad path" });
-      return send(200, await defs.find(q("path"), Number(q("line")), Number(q("col"))));
+      const lookup = url.pathname === "/api/def" ? defs.find : defs.refs;
+      return send(200, await lookup(q("path"), Number(q("line")), Number(q("col"))));
     }
     if (url.pathname === "/api/links") {
       const ranges = q("ranges")

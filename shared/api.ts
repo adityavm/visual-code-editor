@@ -5,6 +5,8 @@ export type Def = { endLine: number; line: number; nameLine: number; path: strin
 
 export type Link = { col: number; def: Def; line: number };
 
+export type Ref = { col: number; line: number; path: string };
+
 export type MrFile = {
   added: number;
   minimised: "binary" | "generated" | "too large" | null;

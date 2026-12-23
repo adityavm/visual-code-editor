@@ -114,3 +114,8 @@ header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .pill { padding: 6px 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--card); color: var(--muted); font: 12px ui-monospace, Menlo, monospace; white-space: nowrap; }
 .pill.expandable { cursor: pointer; }
 .pill.expandable:hover { border-color: var(--accent); color: var(--text); }
+.menu { position: fixed; z-index: 10; display: flex; flex-direction: column; padding: 4px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
+.menu button { border: 0; background: none; color: var(--text); font: 13px system-ui, sans-serif; text-align: left; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+.menu button:hover { background: var(--overlay); }
+.row.ref-file { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; cursor: pointer; }
+.row.ref-file:hover { background: var(--overlay); }

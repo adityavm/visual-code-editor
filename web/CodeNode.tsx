@@ -1,12 +1,14 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import type { Def, Link, Mr, MrFile, NewComment, Note, Thread } from "../shared/api.ts";
-import { type FileRows, gaps, type Gap, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
+import { createPortal } from "react-dom";
+import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Thread } from "../shared/api.ts";
+import { type FileRows, gaps, type Gap, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
 export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
-export type AnyNode = CodeNodeT | PillNodeT;
+export type RefsNodeT = Node<{ name: string; refs: Ref[] }, "refs">;
+export type AnyNode = CodeNodeT | PillNodeT | RefsNodeT;
 
 export type Shared = {
   /** Handle ids each node must render, derived from the edges. */
@@ -66,9 +68,50 @@ function freeSpot(nodes: AnyNode[], at: XYPosition, w: number, h: number): XYPos
   return { x, y: at.y };
 }
 
+type Flow = ReturnType<typeof useReactFlow<AnyNode>>;
+
+function connect(flow: Flow, source: string, sourceHandle: string, target: string) {
+  const id = `${source}>${sourceHandle}>${target}`;
+  if (!flow.getEdge(id)) flow.addEdges({ id, markerEnd: { type: MarkerType.ArrowClosed }, source, sourceHandle, target, targetHandle: "head", zIndex: 1000 });
+}
+
+function place(flow: Flow, from: string, el: HTMLElement, node: Omit<AnyNode, "position">, height: number) {
+  if (flow.getNode(node.id)) return;
+  const me = flow.getNode(from) as AnyNode;
+  const rect = el.getBoundingClientRect();
+  const at = { x: me.position.x + (me.measured?.width ?? WIDTH) + 80, y: flow.screenToFlowPosition({ x: rect.right, y: rect.top }).y - 40 };
+  flow.addNodes({ ...node, position: freeSpot(flow.getNodes(), at, WIDTH, height) } as AnyNode);
+}
+
+function Menu({ at, items, onClose }: { at: XYPosition; items: [string, () => void][]; onClose: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("pointerdown", onClose);
+    addEventListener("wheel", onClose);
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("pointerdown", onClose);
+      removeEventListener("wheel", onClose);
+      removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="menu" onPointerDown={(e) => e.stopPropagation()} style={{ left: at.x, top: at.y }}>
+      {items.map(([label, f]) => (
+        <button key={label} onClick={() => (onClose(), f())}>
+          {label}
+        </button>
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
 const TOKEN_CLASS: Record<number, string> = { 1: "c", 3: "k", 4: "n", 6: "s", 7: "s", 11: "t", 12: "t", 13: "t", 15: "t", 16: "t", 17: "p", 18: "k", 19: "x", 20: "x", 21: "x", 22: "p", 24: "s", 25: "n" };
 
-function Code({ k, onPick, s }: { k?: Tok[]; onPick?: (col: number, el: HTMLElement) => void; s: string }) {
+type Pick = (col: number, el: HTMLElement, menuAt?: XYPosition) => void;
+
+function Code({ k, onPick, s }: { k?: Tok[]; onPick?: Pick; s: string }) {
   if (!k) return <>{s}</>;
   const out: ReactNode[] = [];
   let last = 0;
@@ -77,7 +120,12 @@ function Code({ k, onPick, s }: { k?: Tok[]; onPick?: (col: number, el: HTMLElem
     const pick = onPick && NAMES.has(type);
     out.push(
       s.slice(last, col),
-      <span className={`tk-${TOKEN_CLASS[type] ?? "i"}${pick ? " id" : ""}`} key={col} onClick={pick ? (e) => onPick(col, e.currentTarget) : undefined}>
+      <span
+        className={`tk-${TOKEN_CLASS[type] ?? "i"}${pick ? " id" : ""}`}
+        key={col}
+        onClick={pick ? (e) => onPick(col, e.currentTarget) : undefined}
+        onContextMenu={pick ? (e) => (e.preventDefault(), onPick(col, e.currentTarget, { x: e.clientX, y: e.clientY })) : undefined}
+      >
         {s.slice(col, col + len)}
       </span>,
     );
@@ -166,6 +214,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   const flow = useReactFlow<AnyNode>();
   const updateInternals = useUpdateNodeInternals();
   const [composer, setComposer] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ at: XYPosition; col: number; el: HTMLElement; row: number } | null>(null);
   const file = mr.files.find((f) => f.path === data.path);
   const total = data.rows.length;
 
@@ -207,18 +256,27 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       if (!def) return setStatus("No definition found");
       if (def.path === data.path && def.line === line) return setStatus("Already at the definition");
       const target = `def:${def.path}:${def.line}`;
-      if (!flow.getNode(target)) {
-        const { rows } = await rowsFor(def.path);
-        const win = windowFor(rows, def.line, def.endLine);
-        const me = flow.getNode(id) as AnyNode;
-        const rect = el.getBoundingClientRect();
-        const at = { x: me.position.x + (me.measured?.width ?? WIDTH) + 80, y: flow.screenToFlowPosition({ x: rect.right, y: rect.top }).y - 40 };
-        const position = freeSpot(flow.getNodes(), at, WIDTH, (win[1] - win[0] + 1) * ROW_H + 80);
-        const inMr = mr.files.some((f) => f.path === def.path);
-        flow.addNodes({ data: { inMr, kind: "def", path: def.path, rows, title: el.textContent ?? "", windows: [win] }, dragHandle: ".head", id: target, position, type: "code" });
-      }
-      const edge = `${id}>${row}>${target}`;
-      if (!flow.getEdge(edge)) flow.addEdges({ id: edge, markerEnd: { type: MarkerType.ArrowClosed }, source: id, sourceHandle: `r${row}`, target, targetHandle: "head", zIndex: 1000 });
+      const { rows } = await rowsFor(def.path);
+      const win = windowFor(rows, def.line, def.endLine);
+      const inMr = mr.files.some((f) => f.path === def.path);
+      const box = { inMr, kind: "def" as const, path: def.path, rows, title: el.textContent ?? "", windows: [win] };
+      place(flow, id, el, { data: box, dragHandle: ".head", id: target, type: "code" }, (win[1] - win[0] + 1) * ROW_H + 80);
+      connect(flow, id, `r${row}`, target);
+      setStatus("");
+    } catch (e) {
+      setStatus((e as Error).message);
+    }
+  }
+
+  async function openRefs(row: number, col: number, el: HTMLElement) {
+    setStatus(warm ? "Finding references…" : "Loading TypeScript, the first lookup can take a minute…");
+    try {
+      const refs = await getJson<Ref[]>(`/api/refs?path=${encodeURIComponent(data.path)}&line=${data.rows[row].n}&col=${col}`);
+      warm = true;
+      const target = `refs:${data.path}:${data.rows[row].n}:${col}`;
+      const files = new Set(refs.map((r) => r.path)).size;
+      place(flow, id, el, { data: { name: el.textContent ?? "", refs }, dragHandle: ".head", id: target, type: "refs" }, files * 28 + 60);
+      connect(flow, id, `r${row}`, target);
       setStatus("");
     } catch (e) {
       setStatus((e as Error).message);
@@ -267,7 +325,11 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
           )}
           <span className="code">
             {r.t}
-            <Code k={r.k} onPick={pickable && r.n !== undefined ? (col, el) => open(i, col, el) : undefined} s={r.s} />
+            <Code
+              k={r.k}
+              onPick={pickable && r.n !== undefined ? (col, el, at) => (at ? setMenu({ at, col, el, row: i }) : open(i, col, el)) : undefined}
+              s={r.s}
+            />
           </span>
           {hs?.has(`r${i}`) && <Handle id={`r${i}`} isConnectable={false} position={Position.Right} type="source" />}
           {hs?.has(`t${i}`) && <Handle id={`t${i}`} isConnectable={false} position={Position.Left} type="target" />}
@@ -309,6 +371,16 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         )}
       </div>
       {!data.reviewed && <div className="body nodrag">{body}</div>}
+      {menu && (
+        <Menu
+          at={menu.at}
+          items={[
+            ["Go to definition", () => open(menu.row, menu.col, menu.el)],
+            ["Find references", () => openRefs(menu.row, menu.col, menu.el)],
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }
@@ -330,6 +402,61 @@ export function PillNode({ data, id }: NodeProps<PillNodeT>) {
     <div className={`pill${expandable ? " expandable" : ""}`} onClick={expandable ? expand : undefined}>
       {expandable ? "▸ " : ""}
       {f.path} · {f.minimised} · <span className="plus-n">+{f.added}</span> <span className="minus-n">−{f.removed}</span>
+    </div>
+  );
+}
+
+export function RefsNode({ data, id }: NodeProps<RefsNodeT>) {
+  const { handles, mr, setStatus } = useContext(Ctx);
+  const flow = useReactFlow<AnyNode>();
+  const updateInternals = useUpdateNodeInternals();
+  const hs = handles.get(id);
+  const handleKey = [...(hs ?? [])].sort().join();
+  useEffect(() => updateInternals(id), [handleKey, id, updateInternals]);
+  const groups = Object.entries(Object.groupBy(data.refs, (r) => r.path)) as [string, Ref[]][];
+
+  const openFile = async (i: number, el: HTMLElement) => {
+    const [p, refs] = groups[i];
+    try {
+      const { rows } = await rowsFor(p);
+      const windows = merge(
+        refs.map((r): Win => {
+          const at = Math.max(0, rows.findIndex((x) => x.n === r.line));
+          return [Math.max(0, at - 3), Math.min(rows.length - 1, at + 3)];
+        }),
+      );
+      const target = `${id}>${p}`;
+      const inMr = mr.files.some((f) => f.path === p);
+      const height = windows.reduce((h, [a, b]) => h + (b - a + 2) * ROW_H, 60);
+      place(flow, id, el, { data: { inMr, kind: "def", path: p, rows, title: data.name, windows }, dragHandle: ".head", id: target, type: "code" }, height);
+      connect(flow, id, `f${i}`, target);
+    } catch (e) {
+      setStatus((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="card refs">
+      <Handle id="head" isConnectable={false} position={Position.Left} type="target" />
+      <div className="head">
+        <span className="title">{data.name}</span>
+        <span className="path">
+          {data.refs.length} references · {groups.length} files
+        </span>
+        <button aria-label="Close" className="close nodrag" onClick={() => flow.deleteElements({ nodes: [{ id }] })}>
+          ×
+        </button>
+      </div>
+      <div className="body nodrag">
+        {!groups.length && <div className="row ctx">No references in MR files or their imports</div>}
+        {groups.map(([p, refs], i) => (
+          <div className="row ref-file" key={p} onClick={(e) => openFile(i, e.currentTarget)}>
+            <span className="code">{p}</span>
+            <span className="num">{refs.map((r) => r.line).join(", ")}</span>
+            {hs?.has(`f${i}`) && <Handle id={`f${i}`} isConnectable={false} position={Position.Right} type="source" />}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

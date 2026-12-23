@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import ts from "typescript";
-import type { Def, Link } from "../shared/api.ts";
+import type { Def, Link, Ref } from "../shared/api.ts";
 import { NAMES, type Tok } from "../shared/diff.ts";
 import { tokenize } from "./highlight.ts";
 
@@ -32,6 +32,7 @@ type Service = { ls: ts.LanguageService; roots: Set<string> };
 export type Definitions = {
   find: (rel: string, line: number, col: number) => Promise<Def[]>;
   links: (rel: string, ranges: [number, number][]) => Promise<Link[]>;
+  refs: (rel: string, line: number, col: number) => Promise<Ref[]>;
 };
 
 /** Source comes from the unpacked head tree; node_modules and gitignored files come from the local checkout. */
@@ -101,9 +102,7 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
   const tokens = new Map<string, Tok[][]>();
 
   let seeded = false;
-  function defAt(rel: string, line: number, col: number): Def | null {
-    const key = `${rel}:${line}:${col}`;
-    if (cache.has(key)) return cache.get(key) ?? null;
+  function prep(rel: string, line: number, col: number) {
     /* Any change to the root list rebuilds the whole program, so add all MR files at once and later ones only if missing. */
     if (!seeded) for (const f of seed) service(path.join(root, f)).roots.add(path.join(root, f));
     seeded = true;
@@ -112,10 +111,18 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
     if (!s.roots.has(file) && !s.ls.getProgram()?.getSourceFile(file)) s.roots.add(file);
     const program = s.ls.getProgram();
     const src = program?.getSourceFile(file);
+    const pos = program && src && line <= src.getLineStarts().length ? ts.getPositionOfLineAndCharacter(src, line - 1, col) : null;
+    return { file, ls: s.ls, pos, program };
+  }
+
+  function defAt(rel: string, line: number, col: number): Def | null {
+    const key = `${rel}:${line}:${col}`;
+    if (cache.has(key)) return cache.get(key) ?? null;
+    const { file, ls, pos, program } = prep(rel, line, col);
     let def: Def | null = null;
-    if (program && src && line <= src.getLineStarts().length) {
+    if (program && pos !== null) {
       /* ponytail: first definition only; list all if overloads matter. */
-      const d = s.ls.getDefinitionAtPosition(file, ts.getPositionOfLineAndCharacter(src, line - 1, col))?.[0];
+      const d = ls.getDefinitionAtPosition(file, pos)?.[0];
       const target = d && program.getSourceFile(d.fileName);
       if (d && target) {
         const span = d.contextSpan ?? d.textSpan;
@@ -127,11 +134,30 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
     return def;
   }
 
+  /* ponytail: searches only the loaded program (MR files and their imports), not the whole repo; add every project file as a root if callers elsewhere matter. */
+  function refsAt(rel: string, line: number, col: number): Ref[] {
+    const { file, ls, pos, program } = prep(rel, line, col);
+    if (!program || pos === null) return [];
+    const out: Ref[] = [];
+    for (const sym of ls.findReferences(file, pos) ?? [])
+      for (const r of sym.references) {
+        const src = program.getSourceFile(r.fileName);
+        if (r.isDefinition || !src || local(r.fileName) === null) continue;
+        const lc = src.getLineAndCharacterOfPosition(r.textSpan.start);
+        out.push({ col: lc.character, line: lc.line + 1, path: clientPath(r.fileName) });
+      }
+    return out.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+  }
+
   return {
     find: async (rel, line, col) => {
       dir = await tree;
       const def = defAt(rel, line, col);
       return def ? [def] : [];
+    },
+    refs: async (rel, line, col) => {
+      dir = await tree;
+      return refsAt(rel, line, col);
     },
     links: async (rel, ranges) => {
       dir = await tree;
@@ -178,5 +204,5 @@ export function startDefinitions(root: string, sha: string, seed: string[]): Def
       pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
       worker.postMessage({ args, id: seq, method });
     });
-  return { find: (...a) => call("find", a), links: (...a) => call("links", a) };
+  return { find: (...a) => call("find", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a) };
 }

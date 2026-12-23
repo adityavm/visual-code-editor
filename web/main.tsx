@@ -17,10 +17,10 @@ import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Link, Mr, Thread } from "../shared/api.ts";
-import { type AnyNode, CodeNode, Ctx, getJson, PillNode, WIDTH } from "./CodeNode.tsx";
+import { type AnyNode, CodeNode, Ctx, getJson, PillNode, RefsNode, WIDTH } from "./CodeNode.tsx";
 import "./style.css";
 
-const nodeTypes = { code: CodeNode, pill: PillNode };
+const nodeTypes = { code: CodeNode, pill: PillNode, refs: RefsNode };
 const GAP = 60;
 
 function initialNodes(mr: Mr): AnyNode[] {
