@@ -8,18 +8,23 @@ import { fileURLToPath } from "node:url";
 import type { NewComment } from "../shared/api.ts";
 import { extractTree, startDefinitions } from "./defs.ts";
 import { loadMr, sh } from "./gitlab.ts";
+import { record, stats, timed } from "./metrics.ts";
 
 const [iid, ...flags] = process.argv.slice(2);
+if (iid === "stats") {
+  console.log(await stats(Number(flags[0] ?? 30)));
+  process.exit(0);
+}
 if (!/^\d+$/.test(iid ?? "")) {
-  console.error("Usage: mr-canvas <mr-number> [--no-open]");
+  console.error("Usage: mr-canvas <mr-number> [--no-open]\n       mr-canvas stats [days]");
   process.exit(1);
 }
 
 const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).trim();
 console.log(`Loading !${iid}…`);
-const review = await loadMr(root, iid);
+const review = await timed("load-mr", iid, () => loadMr(root, iid));
 const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
-const tree = await extractTree(root, review.headSha);
+const tree = await timed("unpack-tree", iid, () => extractTree(root, review.headSha));
 const defs = startDefinitions(root, tree, scripts);
 const repo = startDefinitions(root, tree, scripts, true);
 
@@ -47,7 +52,11 @@ function parseComment(raw: unknown): NewComment {
 
 let origin = "";
 const server = createServer(async (req, res) => {
+  const start = performance.now();
   const send = (code: number, data: unknown, type = "application/json") => {
+    const event = new URL(req.url ?? "/", "http://x").pathname;
+    const ms = Math.round(performance.now() - start);
+    if (event.startsWith("/api/")) record({ event, mr: iid, ms, n: Array.isArray(data) ? data.length : undefined, ok: code < 400 });
     res.writeHead(code, { "content-type": type });
     res.end(type === "application/json" ? JSON.stringify(data) : (data as Buffer));
   };

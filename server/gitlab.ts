@@ -39,7 +39,7 @@ type GlDiff = { deleted_file: boolean; diff: string; new_file: boolean; new_path
 type Refs = { base_sha: string; head_sha: string; start_sha: string };
 type GlMr = { author: { name: string }; diff_refs: Refs; iid: number; project_id: number; source_branch: string; target_branch: string; title: string; web_url: string };
 
-const STATE_DIR = path.join(os.homedir(), ".local", "state", "mr-canvas");
+export const STATE_DIR = path.join(os.homedir(), ".local", "state", "mr-canvas");
 const TS_LIB = path.dirname(fileURLToPath(import.meta.resolve("typescript")));
 const MAX_FILE = 2_000_000;
 

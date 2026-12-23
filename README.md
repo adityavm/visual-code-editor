@@ -34,3 +34,12 @@ It opens `http://127.0.0.1:<port>` in your browser. Ctrl-C stops it. Pass `--no-
 - Hover a line and click `+` to comment. Comments and replies post to the MR as you.
 
 The MR is loaded once at startup. Restart to pick up new pushes.
+
+## Metrics
+
+Each run appends timings for startup and every API call to `~/.local/state/mr-canvas/metrics.jsonl`. The first call of each kind per run is marked cold, since it pays the TypeScript warm-up. To summarise them:
+
+```bash
+mr-canvas stats      # last 30 days
+mr-canvas stats 7
+```
