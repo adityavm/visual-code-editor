@@ -36,7 +36,7 @@ export type Definitions = {
 };
 
 /** Source comes from the unpacked head tree; node_modules and gitignored files come from the local checkout. */
-export function definitions(root: string, tree: Promise<string>, seed: string[]): Definitions {
+export function definitions(root: string, tree: Promise<string>, seed: string[], all = false): Definitions {
   const registry = ts.createDocumentRegistry();
   const services = new Map<string, Service>();
   let dir = "";
@@ -71,11 +71,12 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
     const cfg = ts.findConfigFile(path.dirname(file), host.fileExists) ?? "";
     const known = services.get(cfg);
     if (known) return known;
-    /* Roots are only MR and clicked files, so the program loads just their imports. */
-    const options = cfg
-      ? ts.parseJsonConfigFileContent(ts.readConfigFile(cfg, read).config, { ...host, readDirectory: () => [] }, path.dirname(cfg)).options
-      : { allowJs: true };
-    const roots = new Set<string>();
+    /* Unless `all`, roots are only MR and clicked files, so the program loads just their imports. */
+    const readDirectory: ts.ParseConfigHost["readDirectory"] = (d, ext, exc, inc, depth) =>
+      all ? ts.sys.readDirectory(at(d), ext, exc, inc, depth).map((f) => path.join(root, path.relative(dir, f))) : [];
+    const parsed = cfg ? ts.parseJsonConfigFileContent(ts.readConfigFile(cfg, read).config, { ...host, readDirectory }, path.dirname(cfg)) : null;
+    const options = parsed?.options ?? { allowJs: true };
+    const roots = new Set<string>(parsed?.fileNames);
     const ls = ts.createLanguageService(
       {
         ...host,
@@ -134,7 +135,6 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
     return def;
   }
 
-  /* ponytail: searches only the loaded program (MR files and their imports), not the whole repo; add every project file as a root if callers elsewhere matter. */
   function refsAt(rel: string, line: number, col: number): Ref[] {
     const { file, ls, pos, program } = prep(rel, line, col);
     if (!program || pos === null) return [];
@@ -181,8 +181,10 @@ export function definitions(root: string, tree: Promise<string>, seed: string[])
 }
 
 /** TypeScript work is synchronous and slow to warm up, so it runs off the request thread. */
-export function startDefinitions(root: string, sha: string, seed: string[]): Definitions {
-  const worker = new Worker(new URL("./defs-worker.ts", import.meta.url), { workerData: { root, seed, sha } });
+export function startDefinitions(root: string, tree: string, seed: string[], all = false): Definitions {
+  /* ponytail: fixed heap cap for the whole-repo program; make it a flag if 8 GB is too little or too much. */
+  const resourceLimits = all ? { maxOldGenerationSizeMb: 8192 } : undefined;
+  const worker = new Worker(new URL("./defs-worker.ts", import.meta.url), { resourceLimits, workerData: { all, root, seed, tree } });
   const pending = new Map<number, { reject: (e: Error) => void; resolve: (v: never) => void }>();
   let seq = 0;
   let stopped: Error | null = null;

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NewComment } from "../shared/api.ts";
-import { startDefinitions } from "./defs.ts";
+import { extractTree, startDefinitions } from "./defs.ts";
 import { loadMr, sh } from "./gitlab.ts";
 
 const [iid, ...flags] = process.argv.slice(2);
@@ -19,7 +19,9 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 console.log(`Loading !${iid}…`);
 const review = await loadMr(root, iid);
 const scripts = review.view.files.filter((f) => f.status !== "deleted" && /\.[cm]?[jt]sx?$/.test(f.path)).map((f) => f.path);
-const defs = startDefinitions(root, review.headSha, scripts);
+const tree = await extractTree(root, review.headSha);
+const defs = startDefinitions(root, tree, scripts);
+const repo = startDefinitions(root, tree, scripts, true);
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const TYPES: Record<string, string> = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml" };
@@ -58,7 +60,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/rows") return send(200, await review.rows(q("path")));
     if (url.pathname === "/api/def" || url.pathname === "/api/refs") {
       if (!path.resolve(root, q("path")).startsWith(root + path.sep)) return send(400, { error: "Bad path" });
-      const lookup = url.pathname === "/api/def" ? defs.find : defs.refs;
+      const lookup = url.pathname === "/api/def" ? defs.find : repo.refs;
       return send(200, await lookup(q("path"), Number(q("line")), Number(q("col"))));
     }
     if (url.pathname === "/api/links") {

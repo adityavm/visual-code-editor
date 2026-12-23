@@ -275,7 +275,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       warm = true;
       const target = `refs:${data.path}:${data.rows[row].n}:${col}`;
       const files = new Set(refs.map((r) => r.path)).size;
-      place(flow, id, el, { data: { name: el.textContent ?? "", refs }, dragHandle: ".head", id: target, type: "refs" }, files * 28 + 60);
+      place(flow, id, el, { data: { name: el.textContent ?? "", refs }, dragHandle: ".head", id: target, type: "refs" }, Math.min(files * 28, 480) + 60);
       connect(flow, id, `r${row}`, target);
       setStatus("");
     } catch (e) {
@@ -447,8 +447,8 @@ export function RefsNode({ data, id }: NodeProps<RefsNodeT>) {
           ×
         </button>
       </div>
-      <div className="body nodrag">
-        {!groups.length && <div className="row ctx">No references in MR files or their imports</div>}
+      <div className="body nodrag nowheel">
+        {!groups.length && <div className="row ctx">No references found</div>}
         {groups.map(([p, refs], i) => (
           <div className="row ref-file" key={p} onClick={(e) => openFile(i, e.currentTarget)}>
             <span className="code">{p}</span>

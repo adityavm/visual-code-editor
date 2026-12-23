@@ -119,3 +119,4 @@ header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .menu button:hover { background: var(--overlay); }
 .row.ref-file { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; cursor: pointer; }
 .row.ref-file:hover { background: var(--overlay); }
+.card.refs .body { max-height: 480px; overflow-y: auto; }

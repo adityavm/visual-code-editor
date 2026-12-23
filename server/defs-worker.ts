@@ -1,12 +1,10 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { definitions, extractTree } from "./defs.ts";
+import { definitions } from "./defs.ts";
 
-const { root, seed, sha } = workerData as { root: string; seed: string[]; sha: string };
-const tree = extractTree(root, sha);
-tree.catch((e: Error) => console.error(`Couldn't unpack head commit: ${e.message}`));
-const defs = definitions(root, tree, seed);
+const { all, root, seed, tree } = workerData as { all: boolean; root: string; seed: string[]; tree: string };
+const defs = definitions(root, Promise.resolve(tree), seed, all);
 
-parentPort?.on("message", async ({ args, id, method }: { args: never[]; id: number; method: "find" | "links" }) => {
+parentPort?.on("message", async ({ args, id, method }: { args: never[]; id: number; method: "find" | "links" | "refs" }) => {
   try {
     parentPort?.postMessage({ id, result: await (defs[method] as (...a: never[]) => Promise<unknown>)(...args) });
   } catch (e) {
