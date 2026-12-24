@@ -7,6 +7,8 @@ export type Link = { col: number; def: Def; line: number };
 
 export type Ref = { col: number; line: number; path: string };
 
+export type Sym = { depth: number; kind: string; line: number; name: string };
+
 export type MrFile = {
   added: number;
   minimised: "binary" | "generated" | "too large" | null;

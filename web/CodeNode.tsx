@@ -1,9 +1,9 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Thread } from "../shared/api.ts";
+import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
-import { type FileRows, gaps, type Gap, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
+import { type FileRows, foldEnds, gaps, type Gap, hide, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
 /** `base` is the git revision explore diffs the working tree against; empty means HEAD. */
 export type CodeData = { base?: string; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
@@ -16,6 +16,7 @@ export type AnyNode = CodeNodeT | PillNodeT | RefsNodeT;
 export type Explore = {
   bookmarks: Bookmark[];
   edit: ((path: string, line: number) => void) | null;
+  goto: (path: string, line: number) => void;
   removeBookmark: (id: string) => void;
   saveBookmark: (b: Bookmark) => void;
 };
@@ -258,10 +259,42 @@ function BookmarkNote({ b, ex }: { b: Bookmark; ex: Explore }) {
   );
 }
 
+function Symbols({ onClose, onPick, path }: { onClose: () => void; onPick: (line: number) => void; path: string }) {
+  const [syms, setSyms] = useState<Sym[] | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    getJson<Sym[]>(`/api/symbols?path=${encodeURIComponent(path)}`).then(setSyms, () => setSyms([]));
+  }, [path]);
+  const hits = (syms ?? []).filter((s) => s.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="symbols nodrag nowheel">
+      <input autoFocus onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onClose()} placeholder="Filter symbols" value={q} />
+      <div className="hits">
+        {syms === null && <div className="muted">Loading…</div>}
+        {syms && !hits.length && <div className="muted">No symbols</div>}
+        {hits.map((s, i) => (
+          <div className="hit" key={i} onClick={() => onPick(s.line)} style={{ paddingLeft: 10 + (q ? 0 : s.depth * 14) }}>
+            <span className="kind">{s.kind}</span> {s.name} <span className="muted">{s.line}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FoldToggle({ open, toggle }: { open: boolean; toggle: () => void }) {
+  return (
+    <button aria-label={open ? "Fold" : "Unfold"} className="fold" onClick={toggle}>
+      {open ? "▾" : "▸"}
+    </button>
+  );
+}
+
 export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   const { explore: ex, handles, mr, setLinks, setStatus, setThreads, threads } = useContext(Ctx);
   const [sel, setSel] = useState<[number, number] | null>(null);
   const [marking, setMarking] = useState(false);
+  const [symbols, setSymbols] = useState(false);
   const flow = useReactFlow<AnyNode>();
   const updateInternals = useUpdateNodeInternals();
   const [composer, setComposer] = useState<number | null>(null);
@@ -284,6 +317,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     [data.rows, data.windows],
   );
 
+  const ends = useMemo(() => (ex ? foldEnds(data.rows) : []), [data.rows, ex]);
   const marks = ex?.bookmarks.filter((b) => b.path === data.path) ?? [];
   const markKey = marks.map((b) => `${b.id}:${b.line}-${b.end}:${b.comment}`).join();
   useEffect(() => updateInternals(id), [composer, data.windows, handleKey, id, markKey, marking, sel, threads, updateInternals]);
@@ -373,7 +407,18 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         setSel((s) => (e.shiftKey && s ? [Math.min(s[0], i), Math.max(s[1], i)] : s?.[0] === i && s[1] === i ? null : [i, i]));
       body.push(
         <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} key={i}>
-          <span className="num">{r.o ?? ""}</span>
+          <span className="num">
+            {ex && ends[i] > i ? (
+              <FoldToggle
+                open={i < win[1]}
+                toggle={() =>
+                  flow.updateNodeData(id, { windows: i < win[1] ? hide(data.windows, i + 1, ends[i]) : merge([...data.windows, [i + 1, ends[i]]]) })
+                }
+              />
+            ) : (
+              (r.o ?? "")
+            )}
+          </span>
           <span className={`num${ex ? " pick" : ""}`} onClick={ex && r.n !== undefined ? pickLine : undefined}>
             {(ex ? (r.n ?? r.o) : r.n) ?? ""}
           </span>
@@ -425,7 +470,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   }
 
   return (
-    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}`}>
+    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}${symbols ? " syms" : ""}`}>
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("in") && <Handle id="in" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("out") && <Handle id="out" isConnectable={false} position={Position.Right} type="source" />}
@@ -445,6 +490,11 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             <span className="plus-n">+{file.added}</span> <span className="minus-n">−{file.removed}</span>
           </span>
         )}
+        {ex && pickable && (
+          <button className="edit nodrag" onClick={() => setSymbols((v) => !v)}>
+            Symbols
+          </button>
+        )}
         {ex?.edit && (
           <button className="edit nodrag" onClick={() => ex.edit?.(data.path, data.rows[sel?.[0] ?? data.windows[0]?.[0] ?? 0]?.n ?? 1)}>
             Edit
@@ -462,6 +512,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
           </button>
         )}
       </div>
+      {ex && symbols && <Symbols onClose={() => setSymbols(false)} onPick={(line) => ex.goto(data.path, line)} path={data.path} />}
       {!data.reviewed && <div className="body nodrag">{body}</div>}
       {menu && (
         <Menu

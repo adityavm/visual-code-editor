@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import ts from "typescript";
-import type { Def, Link, Ref } from "../shared/api.ts";
+import type { Def, Link, Ref, Sym } from "../shared/api.ts";
 import { NAMES, type Tok } from "../shared/diff.ts";
 import { tokenize } from "./highlight.ts";
 
@@ -34,6 +34,7 @@ export type Definitions = {
   imports: (rel: string) => Promise<string[]>;
   links: (rel: string, ranges: [number, number][]) => Promise<Link[]>;
   refs: (rel: string, line: number, col: number) => Promise<Ref[]>;
+  symbols: (rel: string) => Promise<Sym[]>;
 };
 
 /** Source comes from the unpacked head tree; node_modules and gitignored files come from the local checkout. */
@@ -189,6 +190,25 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
       await ready();
       return refsAt(rel, line, col);
     },
+    symbols: async (rel) => {
+      await ready();
+      const file = path.join(root, rel);
+      const text = read(file);
+      if (text === undefined) return [];
+      const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+      const out: Sym[] = [];
+      const K = ts.ScriptElementKind;
+      const nests = new Set<string>([K.classElement, K.enumElement, K.interfaceElement, K.moduleElement]);
+      const walk = (n: ts.NavigationTree, depth: number) => {
+        const kids = (n.childItems ?? []).filter((c) => c.kind !== K.alias).sort((x, y) => x.spans[0].start - y.spans[0].start);
+        for (const c of kids) {
+          out.push({ depth, kind: c.kind, line: src.getLineAndCharacterOfPosition(c.spans[0].start).line + 1, name: c.text });
+          if (nests.has(c.kind)) walk(c, depth + 1);
+        }
+      };
+      walk(service(file).ls.getNavigationTree(file), 0);
+      return out;
+    },
     links: async (rel, ranges) => {
       await ready();
       const text = read(path.join(root, rel));
@@ -236,5 +256,5 @@ export function startDefinitions(root: string, tree: string, seed: string[], all
       pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
       worker.postMessage({ args, id: seq, method });
     });
-  return { find: (...a) => call("find", a), imports: (...a) => call("imports", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a) };
+  return { find: (...a) => call("find", a), imports: (...a) => call("imports", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a), symbols: (...a) => call("symbols", a) };
 }
