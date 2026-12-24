@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -27,10 +27,11 @@ export async function extractTree(root: string, sha: string): Promise<string> {
   return dir;
 }
 
-type Service = { ls: ts.LanguageService; roots: Set<string> };
+type Service = { ls: ts.LanguageService; options: ts.CompilerOptions; roots: Set<string> };
 
 export type Definitions = {
   find: (rel: string, line: number, col: number) => Promise<Def[]>;
+  imports: (rel: string) => Promise<string[]>;
   links: (rel: string, ranges: [number, number][]) => Promise<Link[]>;
   refs: (rel: string, line: number, col: number) => Promise<Ref[]>;
 };
@@ -89,11 +90,11 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
           const t = read(f);
           return t === undefined ? undefined : ts.ScriptSnapshot.fromString(t);
         },
-        getScriptVersion: () => "0",
+        getScriptVersion: (f) => versions.get(f) ?? "0",
       },
       registry,
     );
-    const s = { ls, roots };
+    const s = { ls, options, roots };
     services.set(cfg, s);
     return s;
   }
@@ -101,6 +102,22 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
   const clientPath = (f: string) => (f.startsWith(root + path.sep) ? path.relative(root, f) : f);
   const cache = new Map<string, Def | null>();
   const tokens = new Map<string, Tok[][]>();
+  const versions = new Map<string, string>();
+
+  /* A working tree (tree is root) can change under us; a commit can't. ponytail: files added after start aren't roots until restart. */
+  async function ready() {
+    dir = await tree;
+    if (dir !== root) return;
+    let changed = false;
+    for (const s of services.values())
+      for (const f of s.roots) {
+        const v = String(statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+        if (versions.get(f) === v) continue;
+        changed ||= versions.has(f);
+        versions.set(f, v);
+      }
+    if (changed) cache.clear(), tokens.clear();
+  }
 
   let seeded = false;
   function prep(rel: string, line: number, col: number) {
@@ -151,16 +168,29 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
 
   return {
     find: async (rel, line, col) => {
-      dir = await tree;
+      await ready();
       const def = defAt(rel, line, col);
       return def ? [def] : [];
     },
+    imports: async (rel) => {
+      await ready();
+      const file = path.join(root, rel);
+      const text = read(file);
+      if (text === undefined) return [];
+      const { options } = service(file);
+      const out = new Set<string>();
+      for (const { fileName } of ts.preProcessFile(text).importedFiles) {
+        const hit = ts.resolveModuleName(fileName, file, options, host).resolvedModule?.resolvedFileName;
+        if (hit && local(hit) !== null) out.add(clientPath(hit));
+      }
+      return [...out];
+    },
     refs: async (rel, line, col) => {
-      dir = await tree;
+      await ready();
       return refsAt(rel, line, col);
     },
     links: async (rel, ranges) => {
-      dir = await tree;
+      await ready();
       const text = read(path.join(root, rel));
       if (text === undefined) return [];
       const lines = text.split("\n");
@@ -206,5 +236,5 @@ export function startDefinitions(root: string, tree: string, seed: string[], all
       pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
       worker.postMessage({ args, id: seq, method });
     });
-  return { find: (...a) => call("find", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a) };
+  return { find: (...a) => call("find", a), imports: (...a) => call("imports", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a) };
 }

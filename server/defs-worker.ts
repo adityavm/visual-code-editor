@@ -4,7 +4,7 @@ import { definitions } from "./defs.ts";
 const { all, root, seed, tree } = workerData as { all: boolean; root: string; seed: string[]; tree: string };
 const defs = definitions(root, Promise.resolve(tree), seed, all);
 
-parentPort?.on("message", async ({ args, id, method }: { args: never[]; id: number; method: "find" | "links" | "refs" }) => {
+parentPort?.on("message", async ({ args, id, method }: { args: never[]; id: number; method: keyof typeof defs }) => {
   try {
     parentPort?.postMessage({ id, result: await (defs[method] as (...a: never[]) => Promise<unknown>)(...args) });
   } catch (e) {
