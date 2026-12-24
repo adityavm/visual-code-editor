@@ -120,3 +120,61 @@ header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .row.ref-file { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; cursor: pointer; }
 .row.ref-file:hover { background: var(--overlay); }
 .card.refs .body { max-height: 480px; overflow-y: auto; }
+
+/* Explore. The panel takes the opposite Rosé Pine variant so it stands off the canvas. */
+:root { --panel-bg: #191724; --panel-text: #e0def4; --panel-muted: #908caa; --panel-line: #26233a; --panel-where: #9ccfd8; --panel-flag: #eb6f92; }
+@media (prefers-color-scheme: dark) {
+  :root { --panel-bg: #faf4ed; --panel-text: #575279; --panel-muted: #797593; --panel-line: #dfdad9; --panel-where: #56949f; --panel-flag: #b4637a; }
+}
+.repo { font-weight: 600; }
+header select, header .link { font: 12px system-ui, sans-serif; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+header .status + .link { margin-left: 0; }
+kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.empty { position: fixed; inset: 45% 0 auto; text-align: center; color: var(--muted); pointer-events: none; }
+.head .edit { margin-left: auto; font: 11px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); color: var(--accent); cursor: pointer; }
+.head .edit + .close { margin-left: 0; }
+.num.pick { cursor: pointer; }
+.num.pick:hover { color: var(--gold); }
+.row.sel { background: color-mix(in srgb, var(--iris) 18%, var(--card)); }
+.row.bm { background: color-mix(in srgb, var(--gold) 18%, var(--card)); box-shadow: inset 2px 0 var(--gold); }
+.seltools, .bookmark-note { display: flex; gap: 6px; align-items: center; margin: 4px 10px 6px 80px; font-size: 12px; }
+.seltools button, .bookmark-note button, .dialog .danger { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); color: var(--accent); cursor: pointer; }
+.bookmark-note { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 18%, var(--card)); }
+.bookmark-note .text { white-space: pre-wrap; flex: 1; }
+.flag { color: var(--love); }
+.row .react-flow__handle.conn { background: var(--gold); width: 8px; height: 8px; opacity: 0; }
+.row:hover .react-flow__handle.conn, .react-flow__handle.conn.connectingfrom { opacity: 1; }
+.react-flow__handle.imp { opacity: 0; }
+.react-flow__edge.imp .react-flow__edge-path { stroke: var(--iris); stroke-width: 1.5; opacity: 0.8; }
+.react-flow__edge.conn .react-flow__edge-path { stroke: var(--gold); stroke-width: 2.5; opacity: 1; }
+.react-flow__edge.conn.stale .react-flow__edge-path { stroke: var(--love); stroke-dasharray: 6 4; }
+.react-flow__edge.conn .react-flow__edge-text { fill: var(--text); font: 12px system-ui, sans-serif; }
+.react-flow__edge.conn .react-flow__edge-textbg { fill: var(--card); stroke: var(--gold); }
+.react-flow__connection-path { stroke: var(--gold); stroke-width: 2; }
+
+.panel { position: fixed; top: 46px; right: 12px; z-index: 5; width: 300px; max-height: 70vh; overflow-y: auto; background: var(--panel-bg); color: var(--panel-text); border-radius: 8px; font-size: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+.panel-head { display: flex; padding: 8px 10px; font-weight: 600; border-top: 1px solid var(--panel-line); }
+.panel-head:first-child { border-top: 0; }
+.panel-head button { margin-left: auto; border: 0; background: none; color: var(--panel-muted); font-size: 16px; cursor: pointer; }
+.panel .item { padding: 6px 10px; border-top: 1px solid var(--panel-line); cursor: pointer; white-space: pre-wrap; }
+.panel .item:hover { background: var(--panel-line); }
+.panel .item.muted { color: var(--panel-muted); cursor: default; }
+.panel .where { font: 11px ui-monospace, Menlo, monospace; color: var(--panel-where); }
+.panel .flag { color: var(--panel-flag); }
+
+.overlay { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: color-mix(in srgb, var(--base) 50%, transparent); }
+.picker, .dialog { width: 600px; max-width: 90vw; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 40px rgb(0 0 0 / 0.25); overflow: hidden; }
+.picker input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: 14px system-ui, sans-serif; outline: none; }
+.picker .hits { max-height: 50vh; overflow-y: auto; }
+.picker .hit { padding: 5px 12px; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); cursor: pointer; }
+.picker .hit.on { background: var(--overlay); color: var(--text); }
+.picker .hit em { font-style: normal; color: var(--iris); font-weight: 600; }
+.picker .foot { padding: 6px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.dialog { padding: 10px 0; }
+.dialog .where { padding: 0 12px; font: 11px ui-monospace, Menlo, monospace; color: var(--foam); }
+.dialog .composer { margin: 8px 12px; }
+.dialog .danger { margin: 0 12px; color: var(--love); }
+.card.explore .row:not(.ref-file) { grid-template-columns: 0 44px 1fr; }
+.card.explore .row > .num:first-child { visibility: hidden; }
+.card.explore .row .react-flow__handle:not(.conn) { opacity: 0; }
+.card.explore .seltools, .card.explore .bookmark-note, .card.explore .composer { margin-left: 44px; }

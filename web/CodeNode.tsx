@@ -2,6 +2,7 @@ import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, 
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Thread } from "../shared/api.ts";
+import type { Bookmark } from "../shared/explore.ts";
 import { type FileRows, gaps, type Gap, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
 export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
@@ -10,10 +11,19 @@ export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type RefsNodeT = Node<{ name: string; refs: Ref[] }, "refs">;
 export type AnyNode = CodeNodeT | PillNodeT | RefsNodeT;
 
+/** Explore-only hooks; absent on the review page. */
+export type Explore = {
+  bookmarks: Bookmark[];
+  edit: ((path: string, line: number) => void) | null;
+  removeBookmark: (id: string) => void;
+  saveBookmark: (b: Bookmark) => void;
+};
+
 export type Shared = {
+  explore?: Explore;
   /** Handle ids each node must render, derived from the edges. */
   handles: Map<string, Set<string>>;
-  mr: Mr;
+  mr: Mr | null;
   setLinks: (id: string, links: Link[]) => void;
   setStatus: (s: string) => void;
   setThreads: (f: (t: Thread[]) => Thread[]) => void;
@@ -22,7 +32,7 @@ export type Shared = {
 export const Ctx = createContext<Shared>(null as unknown as Shared);
 
 export const WIDTH = 820;
-const ROW_H = 18;
+export const ROW_H = 18;
 
 export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -55,7 +65,10 @@ export function rowsFor(path: string): Promise<FileRows> {
   return p;
 }
 
-function freeSpot(nodes: AnyNode[], at: XYPosition, w: number, h: number): XYPosition {
+/** Explore mode reads a working tree that changes, so it drops cached rows when it reloads. */
+export const forgetRows = () => rowsCache.clear();
+
+export function freeSpot(nodes: AnyNode[], at: XYPosition, w: number, h: number): XYPosition {
   let { x } = at;
   for (let i = 0; i < 100; i++) {
     const hit = nodes.find((n) => {
@@ -135,8 +148,10 @@ function Code({ k, onPick, s }: { k?: Tok[]; onPick?: Pick; s: string }) {
   return <>{out}</>;
 }
 
-function Composer({ onCancel, onSubmit }: { onCancel: () => void; onSubmit: (text: string) => Promise<void> }) {
-  const [text, setText] = useState("");
+type ComposerProps = { initial?: string; label?: string; onCancel: () => void; onSubmit: (text: string) => Promise<void> | void; placeholder?: string };
+
+export function Composer({ initial = "", label = "Comment", onCancel, onSubmit, placeholder = "Comment on this line" }: ComposerProps) {
+  const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submit = async () => {
@@ -155,13 +170,14 @@ function Composer({ onCancel, onSubmit }: { onCancel: () => void; onSubmit: (tex
         autoFocus
         onChange={(e) => (setText(e.target.value), setError(""))}
         onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && submit()}
-        placeholder="Comment on this line"
+        onKeyDownCapture={(e) => e.key === "Escape" && onCancel()}
+        placeholder={placeholder}
         value={text}
       />
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button disabled={busy} onClick={submit}>
-          {busy ? "Posting…" : "Comment"}
+          {busy ? "Saving…" : label}
         </button>
         <button onClick={onCancel}>Cancel</button>
       </div>
@@ -209,13 +225,31 @@ function GapRow({ gap, onReveal, windows }: { gap: Gap; onReveal: (how: "all" | 
 
 let warm = false;
 
+function BookmarkNote({ b, ex }: { b: Bookmark; ex: Explore }) {
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return <Composer initial={b.comment} label="Save" onCancel={() => setEditing(false)} onSubmit={(comment) => (ex.saveBookmark({ ...b, comment }), setEditing(false))} />;
+  return (
+    <div className="bookmark-note nodrag">
+      {b.deleted && <span className="flag">Line deleted · </span>}
+      <span className="text">{b.comment}</span>
+      <span className="actions">
+        <button onClick={() => setEditing(true)}>Edit</button>
+        <button onClick={() => ex.removeBookmark(b.id)}>Delete</button>
+      </span>
+    </div>
+  );
+}
+
 export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
-  const { handles, mr, setLinks, setStatus, setThreads, threads } = useContext(Ctx);
+  const { explore: ex, handles, mr, setLinks, setStatus, setThreads, threads } = useContext(Ctx);
+  const [sel, setSel] = useState<[number, number] | null>(null);
+  const [marking, setMarking] = useState(false);
   const flow = useReactFlow<AnyNode>();
   const updateInternals = useUpdateNodeInternals();
   const [composer, setComposer] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ at: XYPosition; col: number; el: HTMLElement; row: number } | null>(null);
-  const file = mr.files.find((f) => f.path === data.path);
+  const file = mr?.files.find((f) => f.path === data.path);
   const total = data.rows.length;
 
   const hs = handles.get(id);
@@ -233,7 +267,9 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     [data.rows, data.windows],
   );
 
-  useEffect(() => updateInternals(id), [composer, data.windows, handleKey, id, threads, updateInternals]);
+  const marks = ex?.bookmarks.filter((b) => b.path === data.path) ?? [];
+  const markKey = marks.map((b) => `${b.id}:${b.line}-${b.end}:${b.comment}`).join();
+  useEffect(() => updateInternals(id), [composer, data.windows, handleKey, id, markKey, marking, sel, threads, updateInternals]);
 
   useEffect(() => {
     if (!pickable || !ranges) return;
@@ -258,7 +294,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       const target = `def:${def.path}:${def.line}`;
       const { rows } = await rowsFor(def.path);
       const win = windowFor(rows, def.line, def.endLine);
-      const inMr = mr.files.some((f) => f.path === def.path);
+      const inMr = !!mr?.files.some((f) => f.path === def.path);
       const box = { inMr, kind: "def" as const, path: def.path, rows, title: el.textContent ?? "", windows: [win] };
       place(flow, id, el, { data: box, dragHandle: ".head", id: target, type: "code" }, (win[1] - win[0] + 1) * ROW_H + 80);
       connect(flow, id, `r${row}`, target);
@@ -314,10 +350,16 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     if (!win) continue;
     for (let i = win[0]; i <= win[1]; i++) {
       const r = data.rows[i];
+      const marked = r.n !== undefined && marks.some((b) => b.line <= (r.n as number) && (r.n as number) <= b.end);
+      const selected = sel && sel[0] <= i && i <= sel[1];
+      const pickLine = (e: React.MouseEvent) =>
+        setSel((s) => (e.shiftKey && s ? [Math.min(s[0], i), Math.max(s[1], i)] : s?.[0] === i && s[1] === i ? null : [i, i]));
       body.push(
-        <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}`} key={i}>
+        <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} key={i}>
           <span className="num">{r.o ?? ""}</span>
-          <span className="num">{r.n ?? ""}</span>
+          <span className={`num${ex ? " pick" : ""}`} onClick={ex && r.n !== undefined ? pickLine : undefined}>
+            {r.n ?? ""}
+          </span>
           {file && (
             <button aria-label="Comment on line" className="plus" onClick={() => setComposer(i)}>
               +
@@ -331,20 +373,47 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
               s={r.s}
             />
           </span>
-          {hs?.has(`r${i}`) && <Handle id={`r${i}`} isConnectable={false} position={Position.Right} type="source" />}
-          {hs?.has(`t${i}`) && <Handle id={`t${i}`} isConnectable={false} position={Position.Left} type="target" />}
+          {(ex || hs?.has(`r${i}`)) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
+          {(ex || hs?.has(`t${i}`)) && <Handle id={`t${i}`} isConnectable={!!ex} position={Position.Left} type="target" />}
         </div>,
         ...threadsAt(r).map((t) => <ThreadView key={t.id} thread={t} />),
+        ...(ex ? marks.filter((b) => b.end === r.n).map((b) => <BookmarkNote b={b} ex={ex} key={b.id} />) : []),
       );
+      if (ex && sel?.[1] === i && r.n !== undefined) {
+        const [a, b] = [data.rows[sel[0]].n ?? r.n, r.n];
+        body.push(
+          marking ? (
+            <Composer
+              key="mark"
+              label="Bookmark"
+              onCancel={() => setMarking(false)}
+              onSubmit={(comment) => {
+                ex.saveBookmark({ comment, end: b, id: crypto.randomUUID(), line: a, path: data.path });
+                setMarking(false);
+                setSel(null);
+              }}
+              placeholder={`Note for lines ${a}–${b}`}
+            />
+          ) : (
+            <div className="seltools nodrag" key="seltools">
+              <button onClick={() => setMarking(true)}>Bookmark {a === b ? `line ${a}` : `lines ${a}–${b}`}</button>
+              <button onClick={() => setSel(null)}>Clear</button>
+              <span className="muted">Shift-click a line number to extend</span>
+            </div>
+          ),
+        );
+      }
       if (composer === i) body.push(<Composer key="composer" onCancel={() => setComposer(null)} onSubmit={(text) => postThread(r, text)} />);
     }
   }
 
   return (
-    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}`}>
+    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}`}>
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("in") && <Handle id="in" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("out") && <Handle id="out" isConnectable={false} position={Position.Right} type="source" />}
+      {hs?.has("imp-in") && <Handle className="imp" id="imp-in" isConnectable={false} position={Position.Left} style={{ top: 15 }} type="target" />}
+      {hs?.has("imp-out") && <Handle className="imp" id="imp-out" isConnectable={false} position={Position.Right} style={{ top: 15 }} type="source" />}
       <div className="head">
         {data.kind === "def" && <span className="title">{data.title}</span>}
         <span className="path">
@@ -358,13 +427,18 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             <span className="plus-n">+{file.added}</span> <span className="minus-n">−{file.removed}</span>
           </span>
         )}
-        {data.kind === "file" && (
+        {ex?.edit && (
+          <button className="edit nodrag" onClick={() => ex.edit?.(data.path, data.rows[sel?.[0] ?? data.windows[0]?.[0] ?? 0]?.n ?? 1)}>
+            Edit
+          </button>
+        )}
+        {file && data.kind === "file" && (
           <label className="review nodrag">
             <input checked={!!data.reviewed} onChange={(e) => setReviewed(e.target.checked)} type="checkbox" />
             Reviewed
           </label>
         )}
-        {data.kind === "def" && (
+        {(data.kind === "def" || ex) && (
           <button aria-label="Close" className="close nodrag" onClick={() => flow.deleteElements({ nodes: [{ id }] })}>
             ×
           </button>
@@ -426,7 +500,7 @@ export function RefsNode({ data, id }: NodeProps<RefsNodeT>) {
         }),
       );
       const target = `${id}>${p}`;
-      const inMr = mr.files.some((f) => f.path === p);
+      const inMr = !!mr?.files.some((f) => f.path === p);
       const height = windows.reduce((h, [a, b]) => h + (b - a + 2) * ROW_H, 60);
       place(flow, id, el, { data: { inMr, kind: "def", path: p, rows, title: data.name, windows }, dragHandle: ".head", id: target, type: "code" }, height);
       connect(flow, id, `f${i}`, target);
