@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
+    "code-canvas": "server/explore.ts",
     "mr-canvas": "server/cli.ts"
   },
   "scripts": {

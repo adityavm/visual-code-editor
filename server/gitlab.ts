@@ -40,8 +40,8 @@ type Refs = { base_sha: string; head_sha: string; start_sha: string };
 type GlMr = { author: { name: string }; diff_refs: Refs; iid: number; project_id: number; source_branch: string; target_branch: string; title: string; web_url: string };
 
 export const STATE_DIR = path.join(os.homedir(), ".local", "state", "mr-canvas");
-const TS_LIB = path.dirname(fileURLToPath(import.meta.resolve("typescript")));
-const MAX_FILE = 2_000_000;
+export const TS_LIB = path.dirname(fileURLToPath(import.meta.resolve("typescript")));
+export const MAX_FILE = 2_000_000;
 
 const toNote = (n: GlNote): Note => ({ author: n.author.name, body: n.body, createdAt: n.created_at, id: n.id });
 
