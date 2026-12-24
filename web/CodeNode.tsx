@@ -5,7 +5,8 @@ import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Thread } from "../sh
 import type { Bookmark } from "../shared/explore.ts";
 import { type FileRows, gaps, type Gap, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
-export type CodeData = { inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
+/** `base` is the git revision explore diffs the working tree against; empty means HEAD. */
+export type CodeData = { base?: string; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type RefsNodeT = Node<{ name: string; refs: Ref[] }, "refs">;
@@ -55,12 +56,13 @@ function queued<T>(f: () => Promise<T>): Promise<T> {
 export const isScript = (path: string) => /\.[cm]?[jt]sx?$/.test(path);
 
 const rowsCache = new Map<string, Promise<FileRows>>();
-export function rowsFor(path: string): Promise<FileRows> {
-  let p = rowsCache.get(path);
+export function rowsFor(path: string, base = ""): Promise<FileRows> {
+  const key = `${base}:${path}`;
+  let p = rowsCache.get(key);
   if (!p) {
-    p = getJson<FileRows>(`/api/rows?path=${encodeURIComponent(path)}`);
-    p.catch(() => rowsCache.delete(path));
-    rowsCache.set(path, p);
+    p = getJson<FileRows>(`/api/rows?path=${encodeURIComponent(path)}&base=${base}`);
+    p.catch(() => rowsCache.delete(key));
+    rowsCache.set(key, p);
   }
   return p;
 }
@@ -225,6 +227,21 @@ function GapRow({ gap, onReveal, windows }: { gap: Gap; onReveal: (how: "all" | 
 
 let warm = false;
 
+function GitStat({ base, rows }: { base?: string; rows: Row[] }) {
+  const added = rows.filter((r) => r.t === "+").length;
+  const removed = rows.filter((r) => r.t === "-").length;
+  if (!added && !removed) return null;
+  const status = removed === 0 && added === rows.length ? "added" : added === 0 && removed === rows.length ? "deleted" : null;
+  return (
+    <>
+      {status && <span className="tag">{status}</span>}
+      <span className="stat" title={`Against ${base ? base.slice(0, 10) : "HEAD"}`}>
+        <span className="plus-n">+{added}</span> <span className="minus-n">−{removed}</span>
+      </span>
+    </>
+  );
+}
+
 function BookmarkNote({ b, ex }: { b: Bookmark; ex: Explore }) {
   const [editing, setEditing] = useState(false);
   if (editing)
@@ -358,7 +375,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} key={i}>
           <span className="num">{r.o ?? ""}</span>
           <span className={`num${ex ? " pick" : ""}`} onClick={ex && r.n !== undefined ? pickLine : undefined}>
-            {r.n ?? ""}
+            {(ex ? (r.n ?? r.o) : r.n) ?? ""}
           </span>
           {file && (
             <button aria-label="Comment on line" className="plus" onClick={() => setComposer(i)}>
@@ -422,6 +439,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         </span>
         {file && data.kind === "file" && file.status !== "modified" && <span className="tag">{file.status}</span>}
         {data.kind === "def" && data.inMr && <span className="tag">in this MR</span>}
+        {ex && <GitStat base={data.base} rows={data.rows} />}
         {file && data.kind === "file" && (
           <span className="stat">
             <span className="plus-n">+{file.added}</span> <span className="minus-n">−{file.removed}</span>

@@ -46,6 +46,7 @@ code-canvas
 
 It reads your working tree, so edits show up when you come back to the page.
 
+- Cards show `git diff` status against HEAD: added and removed lines, with +/− counts in the header. Changes vs master (top right) opens every file changed since the branch left master, diffed against that point; generated and binary files are skipped.
 - `⌘P` opens a fuzzy file picker. Solid lines join open files that import each other; dashed lines join usages to visible definitions.
 - Click and shift-click line numbers to select lines, then Bookmark them with a note. `⌘B` toggles the bookmarks panel.
 - Drag a line's gold dot onto a line in another file to connect them with a comment. Click a connection to edit or delete it.

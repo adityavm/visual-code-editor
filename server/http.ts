@@ -21,7 +21,7 @@ export type Req = { body: () => Promise<unknown>; method: string; pathname: stri
 /** Returns undefined when the route isn't one of the command's own. */
 export type Routes = (r: Req) => Promise<unknown> | undefined;
 
-export type ServeOptions = { defs: Definitions; flags: string[]; label: string; page: string; repo: Definitions; root: string; routes: Routes; rows: (p: string) => Promise<FileRows> };
+export type ServeOptions = { defs: Definitions; flags: string[]; label: string; page: string; repo: Definitions; root: string; routes: Routes; rows: (p: string, base: string) => Promise<FileRows> };
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const TYPES: Record<string, string> = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml" };
@@ -54,7 +54,7 @@ export function serve({ defs, flags, label, page, repo, root, routes, rows }: Se
     const method = req.method ?? "GET";
     try {
       if (method === "POST" && req.headers.origin !== origin) return send(403, { error: "Bad origin" });
-      if (url.pathname === "/api/rows") return send(200, await rows(q("path")));
+      if (url.pathname === "/api/rows") return send(200, await rows(q("path"), q("base")));
       if (url.pathname === "/api/def" || url.pathname === "/api/refs") {
         if (!inRoot(root, q("path"))) return send(400, { error: "Bad path" });
         const lookup = url.pathname === "/api/def" ? defs.find : repo.refs;

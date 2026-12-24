@@ -178,3 +178,5 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .card.explore .row > .num:first-child { visibility: hidden; }
 .card.explore .row .react-flow__handle:not(.conn) { opacity: 0; }
 .card.explore .seltools, .card.explore .bookmark-note, .card.explore .composer { margin-left: 44px; }
+.head .stat ~ .edit { margin-left: 6px; }
+.head .stat ~ .close { margin-left: 6px; }

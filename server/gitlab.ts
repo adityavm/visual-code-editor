@@ -53,8 +53,9 @@ function toThread(d: GlDiscussion): Thread[] {
   return [{ id: d.id, newLine: pos.new_line, notes: notes.map(toNote), oldLine: pos.old_line, path: pos.new_path, resolved }];
 }
 
-async function minimised(root: string, sha: string, paths: string[]): Promise<Map<string, "binary" | "generated">> {
-  const out = await sh("git", ["check-attr", "-z", `--source=${sha}`, "-a", "--stdin"], root, paths.join("\0"));
+/** Null sha reads attributes from the working tree. */
+export async function minimised(root: string, sha: string | null, paths: string[]): Promise<Map<string, "binary" | "generated">> {
+  const out = await sh("git", ["check-attr", "-z", ...(sha ? [`--source=${sha}`] : []), "-a", "--stdin"], root, paths.join("\0"));
   const reasons = new Map<string, "binary" | "generated">();
   const f = out.split("\0");
   for (let i = 0; i + 2 < f.length; i += 3) {

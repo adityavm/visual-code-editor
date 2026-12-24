@@ -9,6 +9,7 @@ import { MAX_FILE, sh, TS_LIB } from "./gitlab.ts";
 import { highlight } from "./highlight.ts";
 import { HttpError, inRoot, serve } from "./http.ts";
 import { sessions } from "./sessions.ts";
+import { changes, diffOf } from "./worktree.ts";
 
 const flags = process.argv.slice(2);
 if (flags.some((f) => f !== "--no-open")) {
@@ -44,14 +45,15 @@ function edit(raw: unknown) {
   });
 }
 
-async function rows(p: string) {
+async function rows(p: string, base: string) {
   const abs = path.resolve(root, p);
-  if (!inRoot(root, p) && !abs.startsWith(TS_LIB + path.sep)) throw new HttpError(400, "Path outside repo");
-  const text = await readFile(abs, "utf8").catch(() => {
-    throw new HttpError(404, "File not found");
-  });
-  if (text.length > MAX_FILE) throw new HttpError(413, "File too large");
-  return highlight(p, fullRows("", text));
+  const local = inRoot(root, p);
+  if (!local && !abs.startsWith(TS_LIB + path.sep)) throw new HttpError(400, "Path outside repo");
+  const text = await readFile(abs, "utf8").catch(() => null);
+  if (text && text.length > MAX_FILE) throw new HttpError(413, "File too large");
+  const diff = local ? diffOf(root, path.relative(root, abs), base || "HEAD") : "";
+  if (text === null && !diff) throw new HttpError(404, "File not found");
+  return highlight(p, fullRows(diff, text));
 }
 
 serve({
@@ -65,6 +67,7 @@ serve({
     const post = method === "POST";
     if (pathname === "/api/info") return Promise.resolve({ editor: !!rexSession, name: path.basename(root) });
     if (pathname === "/api/edit" && post) return body().then(edit);
+    if (pathname === "/api/changes") return changes(root);
     if (pathname === "/api/files")
       return sh("git", ["ls-files", "-co", "--exclude-standard"], root).then((t) => t.split("\n").filter(Boolean));
     if (pathname === "/api/imports") {

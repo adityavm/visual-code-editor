@@ -13,6 +13,7 @@ import {
   useEdgesState,
   useReactFlow,
   type Viewport,
+  type XYPosition,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,10 @@ const NO_THREADS: Thread[] = [];
 const post = <T,>(url: string, body: unknown) =>
   getJson<T>(url, { body: JSON.stringify(body), headers: { "content-type": "application/json" }, method: "POST" });
 const fileId = (p: string) => `file:${p}`;
+
+const boxHeight = (windows: Win[]) => windows.reduce((h, [a, b]) => h + (b - a + 1) * ROW_H + 26, 60);
+
+type Changes = { base: string; files: { added: number; path: string; removed: number; skip: string | null }[]; sha: string };
 
 function around(rows: Row[], line: number): Win {
   const at = Math.max(0, rows.findIndex((r) => r.n === line));
@@ -118,8 +123,8 @@ function Panel({ bookmarks, connections, onClose, onConnection, onGo }: PanelPro
 function strip(n: AnyNode): unknown {
   const { dragHandle, id, position, type } = n;
   if (n.type !== "code") return { data: n.data, dragHandle, id, position, type };
-  const { inMr, kind, path, title, windows } = n.data;
-  return { data: { inMr, kind, path, title, windows }, dragHandle, id, position, type };
+  const { base, inMr, kind, path, title, windows } = n.data;
+  return { data: { base, inMr, kind, path, title, windows }, dragHandle, id, position, type };
 }
 
 function App({ info }: { info: Info }) {
@@ -171,7 +176,7 @@ function App({ info }: { info: Info }) {
           restored.push(raw);
           continue;
         }
-        const rows = await rowsFor(raw.data.path).then(
+        const rows = await rowsFor(raw.data.path, raw.data.base).then(
           (r) => r.rows,
           () => null,
         );
@@ -233,24 +238,29 @@ function App({ info }: { info: Info }) {
   );
 
   const openFile = useCallback(
-    async (path: string, line?: number) => {
+    async (path: string, line?: number, base?: string, at?: XYPosition) => {
       const id = fileId(path);
       const have = flow.getNode(id) as CodeNodeT | undefined;
       try {
+        if (have && base !== undefined && base !== (have.data.base ?? "")) {
+          const fr = await rowsFor(path, base);
+          flow.updateNodeData(id, { base, rows: fr.rows, windows: fr.windows.length ? fr.windows : have.data.windows });
+          return;
+        }
         if (have) {
           const idx = line ? have.data.rows.findIndex((r) => r.n === line) : -1;
           if (idx >= 0 && !have.data.windows.some(([a, b]) => a <= idx && idx <= b)) flow.updateNodeData(id, { windows: merge([...have.data.windows, around(have.data.rows, line as number)]) });
           return setTimeout(() => focus(id, line), 50);
         }
-        const { rows } = await rowsFor(path);
+        const fr = await rowsFor(path, base);
+        const { rows } = fr;
         const last = rows.length - 1;
-        const windows: Win[] = last < 0 ? [] : [line ? around(rows, line) : [0, Math.min(59, last)]];
+        const windows: Win[] = last < 0 ? [] : line ? [around(rows, line)] : fr.windows.length ? fr.windows : [[0, Math.min(59, last)]];
         const c = flow.screenToFlowPosition({ x: innerWidth / 2, y: innerHeight / 3 });
-        const height = windows.reduce((h, [a, b]) => h + (b - a + 1) * ROW_H, 80);
-        const position = freeSpot(flow.getNodes(), { x: c.x - WIDTH / 2, y: c.y }, WIDTH, height);
-        flow.addNodes({ data: { inMr: false, kind: "file", path, rows, title: "", windows }, dragHandle: ".head", id, position, type: "code" });
+        const position = at ?? freeSpot(flow.getNodes(), { x: c.x - WIDTH / 2, y: c.y }, WIDTH, boxHeight(windows));
+        flow.addNodes({ data: { base, inMr: false, kind: "file", path, rows, title: "", windows }, dragHandle: ".head", id, position, type: "code" });
         fetchImports(path);
-        setTimeout(() => focus(id, line), 50);
+        if (!at) setTimeout(() => focus(id, line), 50);
       } catch (e) {
         setStatus((e as Error).message);
       }
@@ -263,6 +273,28 @@ function App({ info }: { info: Info }) {
     setPicking(true);
     getJson<string[]>("/api/files").then(setFiles, (e: Error) => setStatus(e.message));
   }, []);
+
+  const openChanges = async () => {
+    setStatus("Diffing against master…");
+    try {
+      const c = await getJson<Changes>("/api/changes");
+      const open = c.files.filter((f) => !f.skip);
+      const right = Math.max(0, ...flow.getNodes().map((n) => n.position.x + (n.measured?.width ?? WIDTH) + 200));
+      const heights = [0, 0, 0];
+      for (const f of open) {
+        const fr = await rowsFor(f.path, c.sha).catch(() => null);
+        if (!fr) continue;
+        const col = heights.indexOf(Math.min(...heights));
+        await openFile(f.path, undefined, c.sha, { x: right + col * (WIDTH + 60), y: heights[col] });
+        heights[col] += boxHeight(fr.windows.length ? fr.windows : [[0, Math.min(59, fr.rows.length - 1)]]) + 60;
+      }
+      const skipped = c.files.length - open.length;
+      setStatus(`${open.length} files changed since ${c.base}${skipped ? `, ${skipped} generated or binary not opened` : ""}`);
+      setTimeout(() => flow.fitView({ duration: 300, maxZoom: 1, nodes: open.map((f) => ({ id: fileId(f.path) })) }), 400);
+    } catch (e) {
+      setStatus((e as Error).message);
+    }
+  };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -373,6 +405,9 @@ function App({ info }: { info: Info }) {
         </button>
         <button className="link" onClick={() => setPanel((p) => !p)}>
           Bookmarks <kbd>⌘B</kbd>
+        </button>
+        <button className="link" onClick={openChanges}>
+          Changes vs master
         </button>
       </header>
       <ReactFlow
