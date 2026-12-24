@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fullRows, gaps, reveal, windowFor } from "./diff.ts";
+import { foldEnds, fullRows, gaps, hide, reveal, windowFor } from "./diff.ts";
 
 const head = Array.from({ length: 30 }, (_, i) => `L${i + 1}`).join("\n") + "\n";
 /* Old file had an extra "X" after L4 and "L20" read "old20". */
@@ -74,4 +74,15 @@ test("windowFor covers a head line range", () => {
   const { rows } = fullRows(diff, head);
   assert.deepEqual(windowFor(rows, 19, 21), [19, 22]);
   assert.deepEqual(windowFor(rows, 1, 30, 10), [0, 9]);
+});
+
+test("foldEnds folds indented blocks and keeps closers", () => {
+  const src = ["function a() {", "  if (x) {", "    y();", "", "  }", "}", "z();"];
+  const ends = foldEnds(src.map((s) => ({ s, t: " " as const })));
+  assert.deepEqual(ends, [4, 2, -1, -1, -1, -1, -1]);
+});
+
+test("hide splits windows around a fold", () => {
+  assert.deepEqual(hide([[0, 9]], 2, 4), [[0, 1], [5, 9]]);
+  assert.deepEqual(hide([[0, 3], [6, 9]], 2, 7), [[0, 1], [8, 9]]);
 });

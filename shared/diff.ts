@@ -102,3 +102,32 @@ export function windowFor(rows: Row[], line: number, endLine: number, cap = 60):
   const e = rows.findLastIndex((r) => r.n !== undefined && r.n <= endLine);
   return [s, Math.min(Math.max(s, e), s + cap - 1)];
 }
+
+/** Per row, the last row of the block indented under it, or -1. Closing brackets stay outside the fold. */
+export function foldEnds(rows: Row[]): number[] {
+  const ends = rows.map(() => -1);
+  const stack: [number, number][] = [];
+  let prev = -1;
+  const close = (ind: number) => {
+    while (stack.length && stack[stack.length - 1][0] >= ind) {
+      const j = (stack.pop() as [number, number])[1];
+      if (prev > j) ends[j] = prev;
+    }
+  };
+  rows.forEach((r, i) => {
+    if (!r.s.trim()) return;
+    const ind = r.s.length - r.s.trimStart().length;
+    close(ind);
+    stack.push([ind, i]);
+    prev = i;
+  });
+  close(-1);
+  return ends;
+}
+
+export function hide(wins: Win[], from: number, to: number): Win[] {
+  return wins.flatMap(([a, b]): Win[] => {
+    if (b < from || a > to) return [[a, b]];
+    return [...(a < from ? [[a, from - 1] as Win] : []), ...(b > to ? [[to + 1, b] as Win] : [])];
+  });
+}

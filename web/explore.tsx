@@ -244,7 +244,7 @@ function App({ info }: { info: Info }) {
       try {
         if (have && base !== undefined && base !== (have.data.base ?? "")) {
           const fr = await rowsFor(path, base);
-          flow.updateNodeData(id, { base, rows: fr.rows, windows: fr.windows.length ? fr.windows : have.data.windows });
+          flow.updateNodeData(id, { base, rows: fr.rows, windows: fr.rows.length ? [[0, fr.rows.length - 1]] : [] });
           return;
         }
         if (have) {
@@ -255,7 +255,7 @@ function App({ info }: { info: Info }) {
         const fr = await rowsFor(path, base);
         const { rows } = fr;
         const last = rows.length - 1;
-        const windows: Win[] = last < 0 ? [] : line ? [around(rows, line)] : fr.windows.length ? fr.windows : [[0, Math.min(59, last)]];
+        const windows: Win[] = last < 0 ? [] : [[0, last]];
         const c = flow.screenToFlowPosition({ x: innerWidth / 2, y: innerHeight / 3 });
         const position = at ?? freeSpot(flow.getNodes(), { x: c.x - WIDTH / 2, y: c.y }, WIDTH, boxHeight(windows));
         flow.addNodes({ data: { base, inMr: false, kind: "file", path, rows, title: "", windows }, dragHandle: ".head", id, position, type: "code" });
@@ -286,7 +286,7 @@ function App({ info }: { info: Info }) {
         if (!fr) continue;
         const col = heights.indexOf(Math.min(...heights));
         await openFile(f.path, undefined, c.sha, { x: right + col * (WIDTH + 60), y: heights[col] });
-        heights[col] += boxHeight(fr.windows.length ? fr.windows : [[0, Math.min(59, fr.rows.length - 1)]]) + 60;
+        heights[col] += boxHeight([[0, fr.rows.length - 1]]) + 60;
       }
       const skipped = c.files.length - open.length;
       setStatus(`${open.length} files changed since ${c.base}${skipped ? `, ${skipped} generated or binary not opened` : ""}`);
@@ -344,10 +344,11 @@ function App({ info }: { info: Info }) {
     (): Explore => ({
       bookmarks,
       edit: info.editor ? (path, line) => void post("/api/edit", { line, path }).catch((e: Error) => setStatus(e.message)) : null,
+      goto: (path, line) => void openFile(path, line),
       removeBookmark: (id) => setBookmarks((bs) => bs.filter((b) => b.id !== id)),
       saveBookmark: (b) => setBookmarks((bs) => [...bs.filter((x) => x.id !== b.id), b]),
     }),
-    [bookmarks, info.editor],
+    [bookmarks, info.editor, openFile],
   );
   const shared = useMemo(() => ({ explore, handles, mr: null, setLinks, setStatus, setThreads: () => undefined, threads: NO_THREADS }), [explore, handles, setLinks]);
 
