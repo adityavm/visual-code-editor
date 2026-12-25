@@ -69,8 +69,36 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
     useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
   };
 
+  /* Whole-repo programs take GBs each, so keep one: reuse it when it already has the file, else replace it. ponytail: thrashes if lookups alternate between configs. */
+  let current: Service | null = null;
   function service(file: string): Service {
-    const cfg = ts.findConfigFile(path.dirname(file), host.fileExists) ?? "";
+    const near = ts.findConfigFile(path.dirname(file), host.fileExists) ?? "";
+    if (!all) return make(near);
+    if (current && (current.roots.has(file) || current.ls.getProgram()?.getSourceFile(file))) return current;
+    const next = make(near);
+    for (const [cfg, s] of services) if (s !== next) s.ls.dispose(), services.delete(cfg);
+    return (current = next);
+  }
+
+  const syntax = ts.createLanguageService(
+    {
+      getCompilationSettings: () => ({}),
+      getCurrentDirectory: () => root,
+      getDefaultLibFileName: ts.getDefaultLibFilePath,
+      getScriptFileNames: () => [],
+      getScriptSnapshot: (f) => {
+        const t = read(f);
+        return t === undefined ? undefined : ts.ScriptSnapshot.fromString(t);
+      },
+      getScriptVersion: (f) => versions.get(f) ?? String(statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0),
+      readFile: read,
+      fileExists: host.fileExists,
+    },
+    undefined,
+    ts.LanguageServiceMode.Syntactic,
+  );
+
+  function make(cfg: string): Service {
     const known = services.get(cfg);
     if (known) return known;
     /* Unless `all`, roots are only MR and clicked files, so the program loads just their imports. */
@@ -178,7 +206,7 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
       const file = path.join(root, rel);
       const text = read(file);
       if (text === undefined) return [];
-      const { options } = service(file);
+      const { options } = make(ts.findConfigFile(path.dirname(file), host.fileExists) ?? "");
       const out = new Set<string>();
       for (const { fileName } of ts.preProcessFile(text).importedFiles) {
         const hit = ts.resolveModuleName(fileName, file, options, host).resolvedModule?.resolvedFileName;
@@ -206,7 +234,7 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
           if (nests.has(c.kind)) walk(c, depth + 1);
         }
       };
-      walk(service(file).ls.getNavigationTree(file), 0);
+      walk(syntax.getNavigationTree(file), 0);
       return out;
     },
     links: async (rel, ranges) => {
@@ -232,27 +260,34 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
 
 /** TypeScript work is synchronous and slow to warm up, so it runs off the request thread. */
 export function startDefinitions(root: string, tree: string, seed: string[], all = false): Definitions {
-  /* ponytail: fixed heap cap for the whole-repo program; make it a flag if 8 GB is too little or too much. */
-  const resourceLimits = all ? { maxOldGenerationSizeMb: 8192 } : undefined;
-  const worker = new Worker(new URL("./defs-worker.ts", import.meta.url), { resourceLimits, workerData: { all, root, seed, tree } });
+  /* A big monorepo's program can need 9+ GB; half of RAM up to 16 GB leaves the machine usable. */
+  const resourceLimits = all ? { maxOldGenerationSizeMb: Math.min(16384, Math.floor(os.totalmem() / 2 ** 21)) } : undefined;
   const pending = new Map<number, { reject: (e: Error) => void; resolve: (v: never) => void }>();
   let seq = 0;
-  let stopped: Error | null = null;
-  worker.on("message", ({ error, id, result }: { error?: string; id: number; result: never }) => {
-    const p = pending.get(id);
-    pending.delete(id);
-    if (error) p?.reject(new Error(error));
-    else p?.resolve(result);
-  });
-  worker.on("exit", (code) => {
-    stopped = new Error(`TypeScript worker stopped (exit ${code})`);
-    console.error(stopped.message);
-    for (const p of pending.values()) p.reject(stopped);
-    pending.clear();
-  });
+  let worker: Worker | null = null;
+  /* A dead worker (usually out of memory) fails its pending calls; the next call starts a fresh one. */
+  const start = () => {
+    const w = new Worker(new URL("./defs-worker.ts", import.meta.url), { resourceLimits, workerData: { all, root, seed, tree } });
+    let why = "";
+    w.on("message", ({ error, id, result }: { error?: string; id: number; result: never }) => {
+      const p = pending.get(id);
+      pending.delete(id);
+      if (error) p?.reject(new Error(error));
+      else p?.resolve(result);
+    });
+    w.on("error", (e) => (why = e.message));
+    w.on("exit", (code) => {
+      const stopped = new Error(`TypeScript worker stopped (exit ${code})${why ? `: ${why}` : ""}`);
+      console.error(stopped.message);
+      for (const p of pending.values()) p.reject(stopped);
+      pending.clear();
+      worker = null;
+    });
+    return w;
+  };
   const call = <T>(method: keyof Definitions, args: unknown[]) =>
     new Promise<T>((resolve, reject) => {
-      if (stopped) return reject(stopped);
+      worker ??= start();
       pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
       worker.postMessage({ args, id: seq, method });
     });

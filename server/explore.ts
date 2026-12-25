@@ -21,11 +21,6 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 /* One whole-repo program serves every lookup: files open one at a time, and each new root would rebuild a scoped one. */
 const ts = startDefinitions(root, root, [], true);
 const store = sessions(root);
-/* Loading the program takes minutes on a big repo, so start it before the first click. */
-sh("git", ["ls-files", "*.ts", "*.tsx"], root).then((t) => {
-  const first = t.split("\n").find(Boolean);
-  if (first) ts.links(first, [[1, 1]]).catch(() => undefined);
-});
 
 /* Edit opens a tab in the Rex session this command was started from, so it only works when started inside Rex. */
 const REX_APP = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
