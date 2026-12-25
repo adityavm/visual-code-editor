@@ -198,4 +198,6 @@ header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padd
 .bookmark-side::before { content: ""; position: absolute; top: 9px; right: -18px; width: 18px; border-top: 1px dashed var(--gold); }
 .card.explore .bookmark-side .bookmark-note { margin: 0; padding: 6px 8px; flex-wrap: wrap; border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; white-space: normal; }
 .bookmark-side .bookmark-note .text { flex: 1 1 100%; }
-.card.explore .bookmark-side .composer { margin: 0; background: var(--card); border: 1px solid var(--gold); border-radius: 6px; padding: 6px; }
+.card.explore .bookmark-side .composer { margin: 0; padding: 6px 8px; background: color-mix(in srgb, var(--gold) 18%, var(--card)); border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; }
+.bookmark-side .composer textarea { min-height: 3em; background: transparent; border: 0; padding: 0; resize: none; outline: none; }
+.bookmark-side:has(.composer) { z-index: 6; }

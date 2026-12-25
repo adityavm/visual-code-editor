@@ -282,6 +282,21 @@ function Symbols({ onClose, onPick, path }: { onClose: () => void; onPick: (line
   );
 }
 
+type NewBookmarkProps = { cancel: () => void; done: () => void; ex: Explore; path: string; rows: Row[]; sel: [number, number] };
+
+function NewBookmark({ cancel, done, ex, path, rows, sel }: NewBookmarkProps) {
+  const a = rows[sel[0]].n as number;
+  const b = rows.slice(sel[0], sel[1] + 1).findLast((r) => r.n !== undefined)?.n ?? a;
+  return (
+    <Composer
+      label="Bookmark"
+      onCancel={cancel}
+      onSubmit={(comment) => (ex.saveBookmark({ comment, end: b, id: crypto.randomUUID(), line: a, path }), done())}
+      placeholder={a === b ? `Note for line ${a}` : `Note for lines ${a}–${b}`}
+    />
+  );
+}
+
 function FoldToggle({ open, toggle }: { open: boolean; toggle: () => void }) {
   return (
     <button aria-label={open ? "Fold" : "Unfold"} className="fold" onClick={toggle}>
@@ -439,11 +454,12 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
               s={r.s}
             />
           </span>
-          {ex && marks.some((b) => b.line === r.n) && (
+          {ex && (marks.some((b) => b.line === r.n) || (marking && sel?.[0] === i)) && (
             <div className="bookmark-side nodrag nowheel">
               {marks.filter((b) => b.line === r.n).map((b) => (
                 <BookmarkNote b={b} ex={ex} key={b.id} />
               ))}
+              {marking && sel?.[0] === i && <NewBookmark ex={ex} path={data.path} rows={data.rows} sel={sel} done={() => (setMarking(false), setSel(null))} cancel={() => setMarking(false)} />}
             </div>
           )}
           {(ex || hs?.has(`r${i}`)) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
@@ -454,27 +470,14 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       );
       if (ex && sel?.[1] === i && r.n !== undefined) {
         const [a, b] = [data.rows[sel[0]].n ?? r.n, r.n];
-        body.push(
-          marking ? (
-            <Composer
-              key="mark"
-              label="Bookmark"
-              onCancel={() => setMarking(false)}
-              onSubmit={(comment) => {
-                ex.saveBookmark({ comment, end: b, id: crypto.randomUUID(), line: a, path: data.path });
-                setMarking(false);
-                setSel(null);
-              }}
-              placeholder={`Note for lines ${a}–${b}`}
-            />
-          ) : (
+        if (!marking)
+          body.push(
             <div className="seltools nodrag" key="seltools">
               <button onClick={() => setMarking(true)}>Bookmark {a === b ? `line ${a}` : `lines ${a}–${b}`}</button>
               <button onClick={() => setSel(null)}>Clear</button>
               <span className="muted">Shift-click a line number to extend</span>
-            </div>
-          ),
-        );
+            </div>,
+          );
       }
       if (composer === i) body.push(<Composer key="composer" onCancel={() => setComposer(null)} onSubmit={(text) => postThread(r, text)} />);
     }
