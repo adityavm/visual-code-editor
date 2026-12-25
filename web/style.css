@@ -147,6 +147,8 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .react-flow__handle.imp { opacity: 0; }
 .react-flow__edge.imp .react-flow__edge-path { stroke: var(--iris); stroke-width: 1.5; opacity: 0.8; }
 .react-flow__edge.conn .react-flow__edge-path { stroke: var(--gold); stroke-width: 2.5; opacity: 1; }
+.react-flow__edge.lit .react-flow__edge-path { stroke-width: 4; stroke-dasharray: none; opacity: 1; }
+.react-flow__node.lit .card { box-shadow: 0 0 0 2px var(--gold), 0 0 24px 6px color-mix(in srgb, var(--gold) 55%, transparent); }
 .react-flow__edge.conn.stale .react-flow__edge-path { stroke: var(--love); stroke-dasharray: 6 4; }
 .react-flow__edge.conn .react-flow__edge-text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .react-flow__edge.conn .react-flow__edge-textbg { fill: var(--card); stroke: var(--gold); }
@@ -195,7 +197,11 @@ header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padd
 .card.explore { overflow: visible; }
 .card.explore > .head { border-radius: 8px 8px 0 0; }
 .bookmark-side { position: absolute; top: 0; right: calc(100% + 18px); z-index: 4; width: 300px; display: flex; flex-direction: column; gap: 4px; }
-.bookmark-side::before { content: ""; position: absolute; top: 9px; right: -18px; width: 18px; border-top: 1px dashed var(--gold); }
+.floating { position: relative; }
+.floating.movable .bookmark-note { cursor: grab; }
+.floating.movable .bookmark-note:active { cursor: grabbing; }
+.tether { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.tether line { stroke: var(--gold); stroke-dasharray: 3 3; }
 .card.explore .bookmark-side .bookmark-note { margin: 0; padding: 6px 8px; flex-wrap: wrap; border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; white-space: normal; }
 .bookmark-side .bookmark-note .text { flex: 1 1 100%; }
 .card.explore .bookmark-side .composer { margin: 0; padding: 6px 8px; background: color-mix(in srgb, var(--gold) 18%, var(--card)); border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; }

@@ -87,7 +87,8 @@ export function sessions(root: string): Sessions {
       const b = v as Record<string, unknown>;
       const at = parseEnd(b);
       if (!str(b.id) || !str(b.comment) || !line(b.end) || b.end < at.line) throw new HttpError(400, "Bad bookmark");
-      return { ...at, comment: b.comment, end: b.end, id: b.id };
+      const off = (k: "dx" | "dy") => (typeof b[k] === "number" && Number.isFinite(b[k]) ? { [k]: Math.round(b[k]) } : {});
+      return { ...at, comment: b.comment, end: b.end, id: b.id, ...off("dx"), ...off("dy") };
     });
     const connections = r.connections.map((v): Connection => {
       const c = v as Record<string, unknown>;

@@ -162,6 +162,7 @@ function App({ info }: { info: Info }) {
   const [panel, setPanel] = useState(false);
   const [pending, setPending] = useState<{ from: End; to: End } | null>(null);
   const [editing, setEditing] = useState<Connection | null>(null);
+  const [lit, setLit] = useState<Edge | null>(null);
   const [status, setStatus] = useState("");
   const [moved, setMoved] = useState(0);
   const [ready, setReady] = useState(false);
@@ -357,6 +358,8 @@ function App({ info }: { info: Info }) {
     () => collapse([...edges, ...auto, ...importEdges, ...connEdges], new Set(collapsedKey.split("|"))),
     [auto, collapsedKey, connEdges, edges, importEdges],
   );
+  const shownEdges = useMemo(() => (lit ? allEdges.map((e) => (e.id === lit.id ? { ...e, className: `${e.className ?? ""} lit`, zIndex: 1001 } : e)) : allEdges), [allEdges, lit]);
+  const shownNodes = useMemo(() => (lit ? nodes.map((n) => (n.id === lit.source || n.id === lit.target ? { ...n, className: "lit" } : n)) : nodes), [lit, nodes]);
   const handles = useMemo(() => {
     const m = new Map<string, Set<string>>();
     const add = (id: string, h?: string | null) => h && m.set(id, (m.get(id) ?? new Set()).add(h));
@@ -463,17 +466,20 @@ function App({ info }: { info: Info }) {
         colorMode="system"
         connectionMode={ConnectionMode.Loose}
         deleteKeyCode={null}
-        edges={allEdges}
+        edges={shownEdges}
         maxZoom={2}
         minZoom={0.05}
-        nodes={nodes}
+        nodes={shownNodes}
         nodeTypes={nodeTypes}
         onConnect={onConnect}
-        onEdgeClick={(_, e) => e.id.startsWith("conn:") && setEditing(connections.find((c) => `conn:${c.id}` === e.id) ?? null)}
+        onEdgeClick={(_, e) => setLit((l) => (l?.id === e.id ? null : e))}
+        onEdgeDoubleClick={(_, e) => e.id.startsWith("conn:") && setEditing(connections.find((c) => `conn:${c.id}` === e.id) ?? null)}
+        onPaneClick={() => setLit(null)}
         onEdgesChange={onEdgesChange}
         onMoveEnd={(_, vp) => ((viewport.current = vp), setMoved((m) => m + 1))}
         onNodesChange={onNodesChange}
         panOnScroll
+        proOptions={{ hideAttribution: true }}
         zoomOnPinch
       >
         <Background variant={BackgroundVariant.Dots} />

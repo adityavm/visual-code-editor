@@ -1,5 +1,5 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
@@ -243,19 +243,58 @@ function GitStat({ base, rows }: { base?: string; rows: Row[] }) {
   );
 }
 
+function Floating({ children, dx = 0, dy = 0, onMove }: { children: ReactNode; dx?: number; dy?: number; onMove?: (dx: number, dy: number) => void }) {
+  const flow = useReactFlow<AnyNode>();
+  const el = useRef<HTMLDivElement>(null);
+  const [off, setOff] = useState({ dx, dy });
+  const [top, setTop] = useState(0);
+  useEffect(() => setOff({ dx, dy }), [dx, dy]);
+  useLayoutEffect(() => setTop(el.current?.offsetTop ?? 0));
+  const down = (e: React.PointerEvent) => {
+    if (!onMove || (e.target as HTMLElement).closest("button, textarea")) return;
+    e.stopPropagation();
+    const [x0, y0, z, start] = [e.clientX, e.clientY, flow.getZoom(), off];
+    let last = start;
+    const move = (m: PointerEvent) => setOff((last = { dx: start.dx + (m.clientX - x0) / z, dy: start.dy + (m.clientY - y0) / z }));
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      if (last !== start) onMove(Math.round(last.dx), Math.round(last.dy));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+  const [ax, ay] = [SIDE + GAP - off.dx, 9 - top - off.dy];
+  const x = ax > SIDE / 2 ? SIDE : 0;
+  return (
+    <div className={`floating${onMove ? " movable" : ""}`} onPointerDown={down} ref={el} style={{ transform: `translate(${off.dx}px, ${off.dy}px)` }}>
+      <svg className="tether">
+        <line x1={x} x2={ax} y1={9} y2={ay} />
+      </svg>
+      {children}
+    </div>
+  );
+}
+
+const [SIDE, GAP] = [300, 18];
+
 function BookmarkNote({ b, ex }: { b: Bookmark; ex: Explore }) {
   const [editing, setEditing] = useState(false);
-  if (editing)
-    return <Composer initial={b.comment} label="Save" onCancel={() => setEditing(false)} onSubmit={(comment) => (ex.saveBookmark({ ...b, comment }), setEditing(false))} />;
   return (
-    <div className="bookmark-note nodrag">
-      {b.deleted && <span className="flag">Line deleted · </span>}
-      <span className="text">{b.comment}</span>
-      <span className="actions">
-        <button onClick={() => setEditing(true)}>Edit</button>
-        <button onClick={() => ex.removeBookmark(b.id)}>Delete</button>
-      </span>
-    </div>
+    <Floating dx={b.dx} dy={b.dy} onMove={(dx, dy) => ex.saveBookmark({ ...b, dx, dy })}>
+      {editing ? (
+        <Composer initial={b.comment} label="Save" onCancel={() => setEditing(false)} onSubmit={(comment) => (ex.saveBookmark({ ...b, comment }), setEditing(false))} />
+      ) : (
+        <div className="bookmark-note nodrag">
+          {b.deleted && <span className="flag">Line deleted · </span>}
+          <span className="text">{b.comment}</span>
+          <span className="actions">
+            <button onClick={() => setEditing(true)}>Edit</button>
+            <button onClick={() => ex.removeBookmark(b.id)}>Delete</button>
+          </span>
+        </div>
+      )}
+    </Floating>
   );
 }
 
@@ -288,12 +327,14 @@ function NewBookmark({ cancel, done, ex, path, rows, sel }: NewBookmarkProps) {
   const a = rows[sel[0]].n as number;
   const b = rows.slice(sel[0], sel[1] + 1).findLast((r) => r.n !== undefined)?.n ?? a;
   return (
+    <Floating>
     <Composer
       label="Bookmark"
       onCancel={cancel}
       onSubmit={(comment) => (ex.saveBookmark({ comment, end: b, id: crypto.randomUUID(), line: a, path }), done())}
       placeholder={a === b ? `Note for line ${a}` : `Note for lines ${a}–${b}`}
     />
+    </Floating>
   );
 }
 
@@ -455,7 +496,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             />
           </span>
           {ex && (marks.some((b) => b.line === r.n) || (marking && sel?.[0] === i)) && (
-            <div className="bookmark-side nodrag nowheel">
+            <div className="bookmark-side nodrag nopan nowheel">
               {marks.filter((b) => b.line === r.n).map((b) => (
                 <BookmarkNote b={b} ex={ex} key={b.id} />
               ))}

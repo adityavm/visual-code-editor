@@ -1,7 +1,7 @@
 /** A line that tracks edits; `deleted` once its own line is gone and it sits on the nearest survivor. */
 export type End = { deleted?: boolean; line: number; path: string };
 
-export type Bookmark = { comment: string; deleted?: boolean; end: number; id: string; line: number; path: string };
+export type Bookmark = { comment: string; deleted?: boolean; dx?: number; dy?: number; end: number; id: string; line: number; path: string };
 
 export type Connection = { comment: string; from: End; id: string; to: End };
 
