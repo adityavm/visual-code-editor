@@ -37,6 +37,11 @@ The MR is loaded once at startup. Restart to pick up new pushes.
 
 ## Explore a codebase
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/code-canvas-dark.png">
+  <img alt="code-canvas showing server/track.ts and server/sessions.ts from this repo, with a folded function, a bookmark note and dashed links from imports to their definitions" src="docs/code-canvas-light.png">
+</picture>
+
 `code-canvas` is the same canvas for reading code rather than reviewing an MR. Link it next to `mr-canvas` and run it inside any repo:
 
 ```bash
