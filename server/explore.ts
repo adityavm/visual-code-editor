@@ -22,12 +22,14 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 const ts = startDefinitions(root, root, [], true);
 const store = sessions(root);
 
-/* Edit opens a Rex tab through the app's AppleScript, which works where the rex CLI is blocked; the CLI covers non-Mac hosts. */
+/* Edit opens a Rex tab with the rex CLI when started inside Rex, else through the app's AppleScript, which also covers Macs where an allowlister blocks the CLI. */
 const REX_APP = "/Applications/Rex.app";
+const REX_CLI = `${REX_APP}/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex`;
 const rexSession = process.env.REX_SESSION;
-const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : "rex";
+const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : existsSync(REX_CLI) ? REX_CLI : "rex";
 const viaApp = process.platform === "darwin" && existsSync(REX_APP);
 const canEdit = viaApp || !!rexSession;
+let cli = !!rexSession;
 
 const run = (cmd: string, args: string[]) =>
   new Promise<string | null>((resolve) => {
@@ -56,11 +58,16 @@ const REX_SCRIPT = [
 async function edit(raw: unknown) {
   const { line, path: p } = raw as Record<string, unknown>;
   if (typeof p !== "string" || !inRoot(root, p) || !Number.isInteger(line)) throw new HttpError(400, "Bad request");
-  const err = viaApp
-    ? await run("osascript", [...REX_SCRIPT, `nvim +${line} -- ${sq(p)}`, root, ...(rexSession ? [rexSession] : [])])
-    : await run(rex, ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]);
-  if (err) throw new HttpError(500, `Couldn't open Rex: ${err}`);
-  return {};
+  let err = cli ? await run(rex, ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]) : "no session";
+  if (!err) return {};
+  if (viaApp) {
+    cli = false;
+    const args = [...REX_SCRIPT, `nvim +${line} -- ${sq(p)}`, root];
+    if (rexSession && !(await run("osascript", [...args, rexSession]))) return {};
+    err = await run("osascript", args);
+    if (!err) return {};
+  }
+  throw new HttpError(500, `Couldn't open Rex: ${err}`);
 }
 
 async function rows(p: string, base: string) {
