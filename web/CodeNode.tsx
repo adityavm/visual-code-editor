@@ -1,5 +1,5 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
@@ -338,6 +338,28 @@ function NewBookmark({ cancel, done, ex, path, rows, sel }: NewBookmarkProps) {
   );
 }
 
+/** Per-row Handles lag long files; hover-mount instead. */
+function HoverHandles({ card, has, id }: { card: RefObject<HTMLDivElement | null>; has?: Set<string>; id: string }) {
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const updateInternals = useUpdateNodeInternals();
+  useEffect(() => {
+    const el = card.current;
+    const over = (e: MouseEvent) => setRow((e.target as HTMLElement).closest<HTMLElement>(".row[data-i]") ?? ((r) => r));
+    el?.addEventListener("mouseover", over);
+    return () => el?.removeEventListener("mouseover", over);
+  }, [card]);
+  useEffect(() => updateInternals(id), [id, row, updateInternals]);
+  if (!row?.isConnected) return null;
+  const i = row.dataset.i;
+  return createPortal(
+    <>
+      {!has?.has(`r${i}`) && <Handle className="conn" id={`r${i}`} position={Position.Right} type="source" />}
+      {!has?.has(`t${i}`) && <Handle id={`t${i}`} position={Position.Left} type="target" />}
+    </>,
+    row,
+  );
+}
+
 function FoldToggle({ open, toggle }: { open: boolean; toggle: () => void }) {
   return (
     <button aria-label={open ? "Fold" : "Unfold"} className="fold" onClick={toggle}>
@@ -355,6 +377,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   const flow = useReactFlow<AnyNode>();
   const updateInternals = useUpdateNodeInternals();
   const [composer, setComposer] = useState<number | null>(null);
+  const card = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ at: XYPosition; col: number; el: HTMLElement; row: number } | null>(null);
   const file = mr?.files.find((f) => f.path === data.path);
   const total = data.rows.length;
@@ -466,7 +489,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         setSel(sel?.[0] === i && sel[1] === i ? null : [i, i]);
       };
       body.push(
-        <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} key={i}>
+        <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} data-i={i} key={i}>
           <span className="num">
             {ex && ends[i] > i ? (
               <FoldToggle
@@ -503,8 +526,8 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
               {marking && sel?.[0] === i && <NewBookmark ex={ex} path={data.path} rows={data.rows} sel={sel} done={() => (setMarking(false), setSel(null))} cancel={() => setMarking(false)} />}
             </div>
           )}
-          {(ex || hs?.has(`r${i}`)) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
-          {(ex || hs?.has(`t${i}`)) && <Handle id={`t${i}`} isConnectable={!!ex} position={Position.Left} type="target" />}
+          {hs?.has(`r${i}`) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
+          {hs?.has(`t${i}`) && <Handle id={`t${i}`} isConnectable={!!ex} position={Position.Left} type="target" />}
         </div>,
         ...threadsAt(r).map((t) => <ThreadView key={t.id} thread={t} />),
 
@@ -525,7 +548,8 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   }
 
   return (
-    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}${symbols ? " syms" : ""}`}>
+    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}${symbols ? " syms" : ""}`} ref={card}>
+      {ex && <HoverHandles card={card} has={hs} id={id} />}
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("in") && <Handle id="in" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("out") && <Handle id="out" isConnectable={false} position={Position.Right} type="source" />}
