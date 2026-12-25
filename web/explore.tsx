@@ -137,13 +137,12 @@ function Memory() {
   }, []);
   if (!m?.limit) return null;
   const ratio = m.used / m.limit;
-  const gb = (n: number) => (n / 2 ** 30).toFixed(1);
   /* Muted while under half the cap, then shades through gold to love as it fills. */
   const heat = Math.max(0, Math.min(1, (ratio - 0.5) / 0.4));
   const color = heat < 0.5 ? `color-mix(in oklab, var(--gold) ${heat * 200}%, var(--muted))` : `color-mix(in oklab, var(--love) ${(heat - 0.5) * 200}%, var(--gold))`;
   return (
-    <span className="mem" style={{ color }} title="TypeScript worker heap used / limit">
-      TS {gb(m.used)} / {gb(m.limit)} GB
+    <span className="mem" style={{ color }} title={`TypeScript heap: ${(m.used / 2 ** 30).toFixed(1)} of ${(m.limit / 2 ** 30).toFixed(1)} GB`}>
+      {Math.round(ratio * 100)}%
     </span>
   );
 }
