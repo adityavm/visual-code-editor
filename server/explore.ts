@@ -22,11 +22,12 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 const ts = startDefinitions(root, root, [], true);
 const store = sessions(root);
 
-/* Edit opens a tab in the Rex session this command was started from, else (or when rex is blocked) a Terminal.app window. */
-const REX_APP = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
+/* Edit opens a Rex tab through the app's AppleScript, which works where the rex CLI is blocked; the CLI covers non-Mac hosts. */
+const REX_APP = "/Applications/Rex.app";
 const rexSession = process.env.REX_SESSION;
-const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : existsSync(REX_APP) ? REX_APP : "rex";
-const canEdit = !!rexSession || process.platform === "darwin";
+const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : "rex";
+const viaApp = process.platform === "darwin" && existsSync(REX_APP);
+const canEdit = viaApp || !!rexSession;
 
 const run = (cmd: string, args: string[]) =>
   new Promise<string | null>((resolve) => {
@@ -39,15 +40,26 @@ const run = (cmd: string, args: string[]) =>
 
 const sq = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
+/* Values go in as argv, so file names never become AppleScript. Without a session, Rex uses the one it shows. */
+const REX_SCRIPT = [
+  "on run argv",
+  'tell application "Rex"',
+  "if (count of argv) > 2 then",
+  "run command (item 1 of argv) in (item 3 of argv) at (item 2 of argv)",
+  "else",
+  "run command (item 1 of argv) at (item 2 of argv)",
+  "end if",
+  "end tell",
+  "end run",
+].flatMap((l) => ["-e", l]);
+
 async function edit(raw: unknown) {
   const { line, path: p } = raw as Record<string, unknown>;
   if (typeof p !== "string" || !inRoot(root, p) || !Number.isInteger(line)) throw new HttpError(400, "Bad request");
-  if (rexSession && !(await run(rex, ["run", "--session", rexSession, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]))) return {};
-  if (process.platform !== "darwin") throw new HttpError(500, "Couldn't run rex");
-  /* The command goes in as argv, so file names never become AppleScript. */
-  const script = ["on run argv", 'tell application "Terminal"', "activate", "do script (item 1 of argv)", "end tell", "end run"].flatMap((l) => ["-e", l]);
-  const err = await run("osascript", [...script, `cd ${sq(root)} && nvim +${line} -- ${sq(p)}`]);
-  if (err) throw new HttpError(500, `Couldn't open Terminal: ${err}`);
+  const err = viaApp
+    ? await run("osascript", [...REX_SCRIPT, `nvim +${line} -- ${sq(p)}`, root, ...(rexSession ? [rexSession] : [])])
+    : await run(rex, ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]);
+  if (err) throw new HttpError(500, `Couldn't open Rex: ${err}`);
   return {};
 }
 

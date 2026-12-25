@@ -57,7 +57,7 @@ It reads your working tree, so edits show up when you come back to the page.
 - Drag a line's gold dot onto a line in another file to connect them with a comment. Click a connection to edit or delete it.
 - Bookmarks and connections follow their lines as files change, like vim marks. If a line is deleted, the mark moves to the nearest line and is flagged.
 - Sessions keep their own open files, layout, bookmarks and connections. Start, switch and rename them from the header.
-- Edit opens the file in neovim in a new Rex tab, in the Rex session `code-canvas` was started from. It only shows when started inside Rex.
+- Edit opens the file in neovim in a new Rex tab: in the session `code-canvas` was started from, or else the one Rex is showing. The first click asks macOS to let it control Rex.
 - TypeScript loads every project file at start, which takes a few minutes and several GB on a large monorepo.
 
 State lives in `~/.local/state/mr-canvas/explore-*.json`.
