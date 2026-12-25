@@ -13,6 +13,7 @@ export type Sessions = {
   create: (name: string) => Promise<Session>;
   get: (id: string) => Promise<Session>;
   list: (keep?: string) => Promise<SessionInfo[]>;
+  remove: (id: string) => Promise<object>;
   save: (raw: unknown) => Promise<SessionInfo>;
 };
 
@@ -119,6 +120,12 @@ export function sessions(root: string): Sessions {
         const used = new Set(s.sessions.flatMap(ends).map((e) => e.path));
         for (const p of Object.keys(s.snapshots)) if (!used.has(p)) delete s.snapshots[p];
         return s.sessions.map(info);
+      }),
+    remove: (id) =>
+      edit((s) => {
+        find(s, id);
+        s.sessions = s.sessions.filter((x) => x.id !== id);
+        return {};
       }),
     save: (raw) =>
       edit(async (s) => {

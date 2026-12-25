@@ -404,6 +404,25 @@ function App({ info }: { info: Info }) {
     setSessions((l) => l.map((s) => (s.id === session.id ? { ...s, name } : s)));
   };
 
+  const removeSession = async () => {
+    if (!session) return;
+    const count = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? "" : "s"}`] : []);
+    const marks = [...count(bookmarks.length, "bookmark"), ...count(connections.length, "connection")].join(" and ");
+    const lose = marks ? ` and its ${marks}` : "";
+    if (!confirm(`Delete session "${session.name}"${lose}? This can't be undone.`)) return;
+    loading.current = true;
+    try {
+      await post("/api/session/delete", { id: session.id });
+      let list = await getJson<SessionInfo[]>("/api/sessions");
+      if (!list.length) list = [await post<SessionInfo>("/api/sessions", { name: "Session 1" })];
+      setSessions(list);
+      await load(list[0].id);
+    } catch (e) {
+      loading.current = false;
+      setStatus((e as Error).message);
+    }
+  };
+
   const onNodesChange = useCallback((changes: NodeChange<AnyNode>[]) => setNodes((ns) => pushDown(ns, applyNodeChanges(changes, ns), changes)), []);
 
   return (
@@ -420,6 +439,9 @@ function App({ info }: { info: Info }) {
         </select>
         <button className="link" onClick={rename}>
           Rename
+        </button>
+        <button className="link" onClick={removeSession}>
+          Delete
         </button>
         <span className="status">{status}</span>
         <button className="link" onClick={openPicker}>

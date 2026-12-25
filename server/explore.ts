@@ -104,6 +104,7 @@ serve({
       return ts.symbols(q("path"));
     }
     if (pathname === "/api/sessions") return post ? body().then((b) => store.create(String((b as { name?: unknown })?.name ?? ""))) : store.list(q("keep") || undefined);
+    if (pathname === "/api/session/delete" && post) return body().then((b) => store.remove(String((b as { id?: unknown })?.id ?? "")));
     if (pathname === "/api/session") return post ? body().then(store.save) : store.get(q("id"));
     return undefined;
   },
