@@ -56,7 +56,7 @@ It reads your working tree, so edits show up when you come back to the page.
 - Click and shift-click line numbers to select lines, then Bookmark them with a note. `⌘B` toggles the bookmarks panel.
 - Drag a line's gold dot onto a line in another file to connect them with a comment. Click a connection to edit or delete it.
 - Bookmarks and connections follow their lines as files change, like vim marks. If a line is deleted, the mark moves to the nearest line and is flagged.
-- Sessions keep their own open files, layout, bookmarks and connections. Start, switch and rename them from the header.
+- Sessions keep their own open files, layout, bookmarks and connections. Start, switch and rename them from the header. A session with no bookmarks or connections is throwaway: it is dropped when you switch away or start `code-canvas` again.
 - Edit opens the file in neovim in a new Rex tab: in the session `code-canvas` was started from, or else the one Rex is showing. The first run checks whether the `rex` CLI runs on this machine and saves the answer to `~/.local/state/mr-canvas/setup.json`; where it doesn't (for example, blocked by an allowlister), Edit drives the Rex app through AppleScript, and the first click asks macOS to let it control Rex. Run `code-canvas --setup` to check again.
 - TypeScript loads every project file at start, which takes a few minutes and several GB on a large monorepo.
 

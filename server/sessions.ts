@@ -12,7 +12,7 @@ type State = { sessions: Session[]; snapshots: Record<string, string> };
 export type Sessions = {
   create: (name: string) => Promise<Session>;
   get: (id: string) => Promise<Session>;
-  list: () => Promise<SessionInfo[]>;
+  list: (keep?: string) => Promise<SessionInfo[]>;
   save: (raw: unknown) => Promise<SessionInfo>;
 };
 
@@ -110,7 +110,16 @@ export function sessions(root: string): Sessions {
         await sync(s);
         return find(s, id);
       }),
-    list: async () => (await state).sessions.map(info).sort((a, b) => b.updated.localeCompare(a.updated)),
+    /* Sessions with no bookmarks or connections are throwaway: listing drops them, except `keep` (default the newest), which is the one being shown. */
+    list: (keep) =>
+      edit((s) => {
+        const byNew = s.sessions.toSorted((a, b) => b.updated.localeCompare(a.updated));
+        const k = keep ?? byNew[0]?.id;
+        s.sessions = byNew.filter((x) => x.id === k || x.bookmarks.length || x.connections.length);
+        const used = new Set(s.sessions.flatMap(ends).map((e) => e.path));
+        for (const p of Object.keys(s.snapshots)) if (!used.has(p)) delete s.snapshots[p];
+        return s.sessions.map(info);
+      }),
     save: (raw) =>
       edit(async (s) => {
         const next = parse(raw);

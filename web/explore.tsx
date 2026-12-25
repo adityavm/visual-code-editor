@@ -389,11 +389,12 @@ function App({ info }: { info: Info }) {
     if (name === null) return;
     await save();
     const s = await post<SessionInfo>("/api/sessions", { name });
-    setSessions((l) => [s, ...l]);
+    setSessions(await getJson<SessionInfo[]>(`/api/sessions?keep=${s.id}`));
     await load(s.id);
   };
   const switchTo = async (id: string) => {
     await save();
+    setSessions(await getJson<SessionInfo[]>(`/api/sessions?keep=${encodeURIComponent(id)}`));
     await load(id);
   };
   const rename = () => {
