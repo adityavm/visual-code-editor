@@ -7,6 +7,9 @@ export type Link = { col: number; def: Def; line: number };
 
 export type Ref = { col: number; line: number; path: string };
 
+/** TS worker heap in bytes; used is 0 while no worker runs. */
+export type Mem = { limit: number; used: number };
+
 export type Sym = { depth: number; kind: string; line: number; name: string };
 
 export type MrFile = {

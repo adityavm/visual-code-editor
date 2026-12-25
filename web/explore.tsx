@@ -18,7 +18,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Link, Thread } from "../shared/api.ts";
+import type { Link, Mem, Thread } from "../shared/api.ts";
 import { merge, type Row, type Win } from "../shared/diff.ts";
 import type { Bookmark, Connection, End, Session, SessionInfo } from "../shared/explore.ts";
 import { type Match, rank } from "../shared/fuzzy.ts";
@@ -125,6 +125,27 @@ function strip(n: AnyNode): unknown {
   if (n.type !== "code") return { data: n.data, dragHandle, id, position, type };
   const { base, inMr, kind, path, title, windows } = n.data;
   return { data: { base, inMr, kind, path, title, windows }, dragHandle, id, position, type };
+}
+
+function Memory() {
+  const [m, setM] = useState<Mem | null>(null);
+  useEffect(() => {
+    const poll = () => getJson<Mem>("/api/memory").then(setM, () => setM(null));
+    poll();
+    const t = setInterval(poll, 3000);
+    return () => clearInterval(t);
+  }, []);
+  if (!m?.limit) return null;
+  const ratio = m.used / m.limit;
+  const gb = (n: number) => (n / 2 ** 30).toFixed(1);
+  /* Muted while under half the cap, then shades through gold to love as it fills. */
+  const heat = Math.max(0, Math.min(1, (ratio - 0.5) / 0.4));
+  const color = heat < 0.5 ? `color-mix(in oklab, var(--gold) ${heat * 200}%, var(--muted))` : `color-mix(in oklab, var(--love) ${(heat - 0.5) * 200}%, var(--gold))`;
+  return (
+    <span className="mem" style={{ color }} title="TypeScript worker heap used / limit">
+      TS {gb(m.used)} / {gb(m.limit)} GB
+    </span>
+  );
 }
 
 function App({ info }: { info: Info }) {
@@ -407,6 +428,7 @@ function App({ info }: { info: Info }) {
         <button className="link" onClick={() => setPanel((p) => !p)}>
           Bookmarks <kbd>⌘B</kbd>
         </button>
+        <Memory />
         <button className="link" onClick={openChanges}>
           Changes vs master
         </button>

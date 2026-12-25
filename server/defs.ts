@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import ts from "typescript";
-import type { Def, Link, Ref, Sym } from "../shared/api.ts";
+import type { Def, Link, Mem, Ref, Sym } from "../shared/api.ts";
 import { NAMES, type Tok } from "../shared/diff.ts";
 import { tokenize } from "./highlight.ts";
 
@@ -259,7 +259,7 @@ export function definitions(root: string, tree: Promise<string>, seed: string[],
 }
 
 /** TypeScript work is synchronous and slow to warm up, so it runs off the request thread. */
-export function startDefinitions(root: string, tree: string, seed: string[], all = false): Definitions {
+export function startDefinitions(root: string, tree: string, seed: string[], all = false): Definitions & { memory: () => Promise<Mem> } {
   /* A big monorepo's program can need 9+ GB; half of RAM up to 16 GB leaves the machine usable. */
   const resourceLimits = all ? { maxOldGenerationSizeMb: Math.min(16384, Math.floor(os.totalmem() / 2 ** 21)) } : undefined;
   const pending = new Map<number, { reject: (e: Error) => void; resolve: (v: never) => void }>();
@@ -291,5 +291,9 @@ export function startDefinitions(root: string, tree: string, seed: string[], all
       pending.set(++seq, { reject, resolve: resolve as (v: never) => void });
       worker.postMessage({ args, id: seq, method });
     });
-  return { find: (...a) => call("find", a), imports: (...a) => call("imports", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a), symbols: (...a) => call("symbols", a) };
+  const memory = async (): Promise<Mem> => {
+    const h = await worker?.getHeapStatistics();
+    return { limit: h?.heap_size_limit ?? (resourceLimits?.maxOldGenerationSizeMb ?? 0) * 2 ** 20, used: h?.used_heap_size ?? 0 };
+  };
+  return { find: (...a) => call("find", a), memory, imports: (...a) => call("imports", a), links: (...a) => call("links", a), refs: (...a) => call("refs", a), symbols: (...a) => call("symbols", a) };
 }

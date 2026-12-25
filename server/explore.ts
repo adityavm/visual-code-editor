@@ -61,6 +61,7 @@ serve({
   routes: ({ body, method, pathname, q }) => {
     const post = method === "POST";
     if (pathname === "/api/info") return Promise.resolve({ editor: !!rexSession, name: path.basename(root) });
+    if (pathname === "/api/memory") return ts.memory();
     if (pathname === "/api/edit" && post) return body().then(edit);
     if (pathname === "/api/changes") return changes(root);
     if (pathname === "/api/files")

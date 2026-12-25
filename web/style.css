@@ -191,3 +191,4 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .symbols .muted { color: var(--muted); padding: 3px 10px; }
 .symbols .hit .muted { padding: 0; }
 .card.syms { overflow: visible; }
+header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padding: 0 8px; font-variant-numeric: tabular-nums; }
