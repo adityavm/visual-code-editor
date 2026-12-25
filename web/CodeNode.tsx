@@ -1,5 +1,5 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
@@ -293,6 +293,7 @@ function FoldToggle({ open, toggle }: { open: boolean; toggle: () => void }) {
 export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
   const { explore: ex, handles, mr, setLinks, setStatus, setThreads, threads } = useContext(Ctx);
   const [sel, setSel] = useState<[number, number] | null>(null);
+  const anchor = useRef(0);
   const [marking, setMarking] = useState(false);
   const [symbols, setSymbols] = useState(false);
   const flow = useReactFlow<AnyNode>();
@@ -403,8 +404,11 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       const r = data.rows[i];
       const marked = r.n !== undefined && marks.some((b) => b.line <= (r.n as number) && (r.n as number) <= b.end);
       const selected = sel && sel[0] <= i && i <= sel[1];
-      const pickLine = (e: React.MouseEvent) =>
-        setSel((s) => (e.shiftKey && s ? [Math.min(s[0], i), Math.max(s[1], i)] : s?.[0] === i && s[1] === i ? null : [i, i]));
+      const pickLine = (e: React.MouseEvent) => {
+        if (e.shiftKey && sel) return setSel([Math.min(anchor.current, i), Math.max(anchor.current, i)]);
+        anchor.current = i;
+        setSel(sel?.[0] === i && sel[1] === i ? null : [i, i]);
+      };
       body.push(
         <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} key={i}>
           <span className="num">
