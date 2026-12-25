@@ -144,6 +144,7 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .flag { color: var(--love); }
 .row .react-flow__handle.conn { background: var(--gold); width: 8px; height: 8px; opacity: 0; }
 .row:hover .react-flow__handle.conn, .react-flow__handle.conn.connectingfrom { opacity: 1; }
+.react-flow__handle, .react-flow:has(.react-flow__connectionline) .body { user-select: none; }
 .react-flow__handle.imp { opacity: 0; }
 .react-flow__edge.imp .react-flow__edge-path { stroke: var(--iris); stroke-width: 1.5; opacity: 0.8; }
 .react-flow__edge.conn .react-flow__edge-path { stroke: var(--gold); stroke-width: 2.5; opacity: 1; }
