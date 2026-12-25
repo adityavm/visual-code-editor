@@ -22,22 +22,33 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 const ts = startDefinitions(root, root, [], true);
 const store = sessions(root);
 
-/* Edit opens a tab in the Rex session this command was started from, so it only works when started inside Rex. */
+/* Edit opens a tab in the Rex session this command was started from, else (or when rex is blocked) a Terminal.app window. */
 const REX_APP = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 const rexSession = process.env.REX_SESSION;
 const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : existsSync(REX_APP) ? REX_APP : "rex";
+const canEdit = !!rexSession || process.platform === "darwin";
 
-function edit(raw: unknown) {
-  const { line, path: p } = raw as Record<string, unknown>;
-  if (typeof p !== "string" || !inRoot(root, p) || !Number.isInteger(line)) throw new HttpError(400, "Bad request");
-  const args = ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p];
-  return new Promise((resolve, reject) => {
-    const child = spawn(rex, args, { stdio: ["ignore", "ignore", "pipe"] });
+const run = (cmd: string, args: string[]) =>
+  new Promise<string | null>((resolve) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
     child.stderr.on("data", (d: Buffer) => (err += d));
-    child.on("error", (e) => reject(new HttpError(500, `Couldn't run rex: ${e.message}`)));
-    child.on("close", (code) => (code === 0 ? resolve({}) : reject(new HttpError(500, err.trim() || `rex exited ${code}`))));
+    child.on("error", (e) => resolve(e.message));
+    child.on("close", (code) => resolve(code === 0 ? null : err.trim() || `${path.basename(cmd)} exited ${code}`));
   });
+
+const sq = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
+async function edit(raw: unknown) {
+  const { line, path: p } = raw as Record<string, unknown>;
+  if (typeof p !== "string" || !inRoot(root, p) || !Number.isInteger(line)) throw new HttpError(400, "Bad request");
+  if (rexSession && !(await run(rex, ["run", "--session", rexSession, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]))) return {};
+  if (process.platform !== "darwin") throw new HttpError(500, "Couldn't run rex");
+  /* The command goes in as argv, so file names never become AppleScript. */
+  const script = ["on run argv", 'tell application "Terminal"', "activate", "do script (item 1 of argv)", "end tell", "end run"].flatMap((l) => ["-e", l]);
+  const err = await run("osascript", [...script, `cd ${sq(root)} && nvim +${line} -- ${sq(p)}`]);
+  if (err) throw new HttpError(500, `Couldn't open Terminal: ${err}`);
+  return {};
 }
 
 async function rows(p: string, base: string) {
@@ -60,7 +71,7 @@ serve({
   root,
   routes: ({ body, method, pathname, q }) => {
     const post = method === "POST";
-    if (pathname === "/api/info") return Promise.resolve({ editor: !!rexSession, name: path.basename(root) });
+    if (pathname === "/api/info") return Promise.resolve({ editor: canEdit, name: path.basename(root) });
     if (pathname === "/api/memory") return ts.memory();
     if (pathname === "/api/edit" && post) return body().then(edit);
     if (pathname === "/api/changes") return changes(root);
