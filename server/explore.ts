@@ -9,11 +9,12 @@ import { MAX_FILE, sh, TS_LIB } from "./gitlab.ts";
 import { highlight } from "./highlight.ts";
 import { HttpError, inRoot, serve } from "./http.ts";
 import { sessions } from "./sessions.ts";
+import { loadSetup, REX_APP, rexBin } from "./setup.ts";
 import { changes, diffOf } from "./worktree.ts";
 
 const flags = process.argv.slice(2);
-if (flags.some((f) => f !== "--no-open")) {
-  console.error("Usage: code-canvas [--no-open]");
+if (flags.some((f) => f !== "--no-open" && f !== "--setup")) {
+  console.error("Usage: code-canvas [--no-open] [--setup]");
   process.exit(1);
 }
 
@@ -22,14 +23,12 @@ const root = (await sh("git", ["rev-parse", "--show-toplevel"], process.cwd())).
 const ts = startDefinitions(root, root, [], true);
 const store = sessions(root);
 
-/* Edit opens a Rex tab with the rex CLI when started inside Rex, else through the app's AppleScript, which also covers Macs where an allowlister blocks the CLI. */
-const REX_APP = "/Applications/Rex.app";
-const REX_CLI = `${REX_APP}/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex`;
+/* Edit uses the rex CLI when setup found it runnable and we're inside Rex, else the app's AppleScript, which also covers Macs where an allowlister blocks the CLI. */
+const setup = await loadSetup(flags.includes("--setup"));
 const rexSession = process.env.REX_SESSION;
-const rex = process.env.REX_BIN_DIR ? path.join(process.env.REX_BIN_DIR, "rex") : existsSync(REX_CLI) ? REX_CLI : "rex";
 const viaApp = process.platform === "darwin" && existsSync(REX_APP);
-const canEdit = viaApp || !!rexSession;
-let cli = !!rexSession;
+let cli = setup.rex === "cli" && !!rexSession;
+const canEdit = cli || viaApp;
 
 const run = (cmd: string, args: string[]) =>
   new Promise<string | null>((resolve) => {
@@ -58,7 +57,7 @@ const REX_SCRIPT = [
 async function edit(raw: unknown) {
   const { line, path: p } = raw as Record<string, unknown>;
   if (typeof p !== "string" || !inRoot(root, p) || !Number.isInteger(line)) throw new HttpError(400, "Bad request");
-  let err = cli ? await run(rex, ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]) : "no session";
+  let err = cli ? await run(rexBin, ["run", "--session", rexSession as string, "-c", root, "--label", path.basename(p), "--", "nvim", `+${line}`, "--", p]) : "no session";
   if (!err) return {};
   if (viaApp) {
     cli = false;
