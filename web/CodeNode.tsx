@@ -6,7 +6,7 @@ import type { Bookmark } from "../shared/explore.ts";
 import { type FileRows, foldEnds, gaps, type Gap, hide, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
 
 /** `base` is the git revision explore diffs the working tree against; empty means HEAD. */
-export type CodeData = { base?: string; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
+export type CodeData = { base?: string; collapsed?: boolean; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type RefsNodeT = Node<{ name: string; refs: Ref[] }, "refs">;
@@ -491,6 +491,11 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       {hs?.has("imp-in") && <Handle className="imp" id="imp-in" isConnectable={false} position={Position.Left} style={{ top: 15 }} type="target" />}
       {hs?.has("imp-out") && <Handle className="imp" id="imp-out" isConnectable={false} position={Position.Right} style={{ top: 15 }} type="source" />}
       <div className="head">
+        {ex && (
+          <button aria-label={data.collapsed ? "Expand" : "Collapse"} className="collapse nodrag" onClick={() => flow.updateNodeData(id, { collapsed: !data.collapsed })}>
+            {data.collapsed ? "▸" : "▾"}
+          </button>
+        )}
         {data.kind === "def" && <span className="title">{data.title}</span>}
         <span className="path">
           {data.path}
@@ -527,7 +532,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         )}
       </div>
       {ex && symbols && <Symbols onClose={() => setSymbols(false)} onPick={(line) => ex.goto(data.path, line)} path={data.path} />}
-      {!data.reviewed && <div className="body nodrag">{body}</div>}
+      {!data.reviewed && !data.collapsed && <div className="body nodrag">{body}</div>}
       {menu && (
         <Menu
           at={menu.at}

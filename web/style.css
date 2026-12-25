@@ -201,3 +201,5 @@ header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padd
 .card.explore .bookmark-side .composer { margin: 0; padding: 6px 8px; background: color-mix(in srgb, var(--gold) 18%, var(--card)); border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; }
 .bookmark-side .composer textarea { min-height: 3em; background: transparent; border: 0; padding: 0; resize: none; outline: none; }
 .bookmark-side:has(.composer) { z-index: 6; }
+.head .collapse { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); cursor: pointer; font: inherit; }
+.head .collapse:hover { color: var(--gold); }

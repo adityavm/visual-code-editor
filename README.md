@@ -53,6 +53,7 @@ It reads your working tree, so edits show up when you come back to the page.
 
 - Cards show `git diff` status against HEAD: added and removed lines, with +/− counts in the header. Changes vs master (top right) opens every file changed since the branch left master, diffed against that point; generated and binary files are skipped.
 - `⌘P` opens a fuzzy file picker. Solid lines join open files that import each other; dashed lines join usages to visible definitions.
+- Click ▾ in a file's header to collapse it to its title bar; its links stay, attached to the header.
 - Click a line number, then shift-click another to select the lines between them, and Bookmark them with a note. The note floats left of the file, next to the first bookmarked line. `⌘B` toggles the bookmarks panel.
 - Drag a line's gold dot onto a line in another file to connect them with a comment. Click a connection to edit or delete it.
 - Bookmarks and connections follow their lines as files change, like vim marks. If a line is deleted, the mark moves to the nearest line and is flagged.

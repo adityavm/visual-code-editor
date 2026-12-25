@@ -22,7 +22,7 @@ import type { Link, Mem, Thread } from "../shared/api.ts";
 import { merge, type Row, type Win } from "../shared/diff.ts";
 import type { Bookmark, Connection, End, Session, SessionInfo } from "../shared/explore.ts";
 import { type Match, rank } from "../shared/fuzzy.ts";
-import { autoEdges, pushDown } from "./canvas.ts";
+import { autoEdges, collapse, pushDown } from "./canvas.ts";
 import { type AnyNode, CodeNode, type CodeNodeT, Composer, Ctx, type Explore, forgetRows, freeSpot, getJson, isScript, RefsNode, ROW_H, rowsFor, WIDTH } from "./CodeNode.tsx";
 import "./style.css";
 
@@ -123,8 +123,8 @@ function Panel({ bookmarks, connections, onClose, onConnection, onGo }: PanelPro
 function strip(n: AnyNode): unknown {
   const { dragHandle, id, position, type } = n;
   if (n.type !== "code") return { data: n.data, dragHandle, id, position, type };
-  const { base, inMr, kind, path, title, windows } = n.data;
-  return { data: { base, inMr, kind, path, title, windows }, dragHandle, id, position, type };
+  const { base, collapsed, inMr, kind, path, title, windows } = n.data;
+  return { data: { base, collapsed, inMr, kind, path, title, windows }, dragHandle, id, position, type };
 }
 
 function Memory() {
@@ -352,7 +352,11 @@ function App({ info }: { info: Info }) {
       return [{ className: `conn${stale ? " stale" : ""}`, data: { id: c.id }, id: `conn:${c.id}`, label: c.comment, source: a.node, sourceHandle: a.handle, target: b.node, targetHandle: b.handle, zIndex: 1000 }];
     });
   }, [visibleKey, connections]);
-  const allEdges = useMemo(() => [...edges, ...auto, ...importEdges, ...connEdges], [auto, connEdges, edges, importEdges]);
+  const collapsedKey = nodes.flatMap((n) => (n.type === "code" && n.data.collapsed ? [n.id] : [])).join("|");
+  const allEdges = useMemo(
+    () => collapse([...edges, ...auto, ...importEdges, ...connEdges], new Set(collapsedKey.split("|"))),
+    [auto, collapsedKey, connEdges, edges, importEdges],
+  );
   const handles = useMemo(() => {
     const m = new Map<string, Set<string>>();
     const add = (id: string, h?: string | null) => h && m.set(id, (m.get(id) ?? new Set()).add(h));
