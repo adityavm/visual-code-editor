@@ -192,3 +192,10 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .symbols .hit .muted { padding: 0; }
 .card.syms { overflow: visible; }
 header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.card.explore { overflow: visible; }
+.card.explore > .head { border-radius: 8px 8px 0 0; }
+.bookmark-side { position: absolute; top: 0; right: calc(100% + 18px); z-index: 4; width: 300px; display: flex; flex-direction: column; gap: 4px; }
+.bookmark-side::before { content: ""; position: absolute; top: 9px; right: -18px; width: 18px; border-top: 1px dashed var(--gold); }
+.card.explore .bookmark-side .bookmark-note { margin: 0; padding: 6px 8px; flex-wrap: wrap; border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px system-ui, sans-serif; white-space: normal; }
+.bookmark-side .bookmark-note .text { flex: 1 1 100%; }
+.card.explore .bookmark-side .composer { margin: 0; background: var(--card); border: 1px solid var(--gold); border-radius: 6px; padding: 6px; }

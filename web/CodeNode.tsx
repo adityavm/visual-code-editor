@@ -439,11 +439,18 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
               s={r.s}
             />
           </span>
+          {ex && marks.some((b) => b.line === r.n) && (
+            <div className="bookmark-side nodrag nowheel">
+              {marks.filter((b) => b.line === r.n).map((b) => (
+                <BookmarkNote b={b} ex={ex} key={b.id} />
+              ))}
+            </div>
+          )}
           {(ex || hs?.has(`r${i}`)) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
           {(ex || hs?.has(`t${i}`)) && <Handle id={`t${i}`} isConnectable={!!ex} position={Position.Left} type="target" />}
         </div>,
         ...threadsAt(r).map((t) => <ThreadView key={t.id} thread={t} />),
-        ...(ex ? marks.filter((b) => b.end === r.n).map((b) => <BookmarkNote b={b} ex={ex} key={b.id} />) : []),
+
       );
       if (ex && sel?.[1] === i && r.n !== undefined) {
         const [a, b] = [data.rows[sel[0]].n ?? r.n, r.n];
