@@ -81,10 +81,10 @@ header .branch.copied { color: var(--accent); }
 .tag { font: 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 4px; background: var(--tag); color: var(--tag-text); }
 .body { cursor: text; user-select: text; }
 
-.row { position: relative; display: grid; grid-template-columns: 40px 40px 1fr; font: 12px/18px ui-monospace, Menlo, monospace; }
+.row { position: relative; display: grid; grid-template-columns: var(--gutter-o, 40px) var(--gutter-n, 40px) 1fr; font: 12px/18px ui-monospace, Menlo, monospace; }
 .row.add { background: var(--add); }
 .row.del { background: var(--del); }
-.num { color: var(--muted); text-align: right; padding-right: 6px; user-select: none; }
+.num { overflow: hidden; color: var(--muted); text-align: right; padding-right: 6px; user-select: none; }
 .code { white-space: pre-wrap; word-break: break-all; padding-right: 10px; }
 .tk-k { color: var(--syn-keyword); }
 .tk-s { color: var(--syn-string); }
@@ -104,7 +104,9 @@ header .branch.copied { color: var(--accent); }
 .gap { display: flex; gap: 6px; padding: 3px 10px; background: color-mix(in srgb, var(--accent) 8%, var(--card)); border-block: 1px solid var(--border); }
 .gap button, .thread button, .composer button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); color: var(--accent); cursor: pointer; }
 
-.thread, .composer { margin: 4px 10px 6px 80px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); font-size: 12px; }
+.row.in-code { font: inherit; }
+.in-code .slot { min-width: 0; padding: 4px 10px 4px 0; }
+.thread, .composer { margin: 4px 10px 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); font-size: 12px; }
 .thread.resolved { opacity: 0.6; }
 .thread.collapsed { display: flex; gap: 4px; align-items: baseline; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
 .thread.collapsed .preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
@@ -163,7 +165,7 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .num.pick:hover { color: var(--gold); }
 .row.sel { background: color-mix(in srgb, var(--iris) 18%, var(--card)); }
 .row.bm { background: color-mix(in srgb, var(--gold) 18%, var(--card)); box-shadow: inset 2px 0 var(--gold); }
-.seltools, .bookmark-note { display: flex; gap: 6px; align-items: center; margin: 4px 10px 6px 80px; font-size: 12px; }
+.seltools, .bookmark-note { display: flex; gap: 6px; align-items: center; margin: 4px 10px 6px 10px; font-size: 12px; }
 .seltools button, .bookmark-note button, .dialog .danger { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); color: var(--accent); cursor: pointer; }
 .bookmark-note { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--gold) 18%, var(--card)); }
 .bookmark-note .text { white-space: pre-wrap; flex: 1; }
@@ -207,6 +209,7 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
 .card.explore .row > .num:first-child { visibility: hidden; }
 .card.explore .row .react-flow__handle:not(.conn) { opacity: 0; }
 .card.explore .seltools, .card.explore .bookmark-note, .card.explore .composer { margin-left: 44px; }
+.in-code .thread, .in-code .composer, .card.explore .in-code .composer { margin: 0; }
 .head .stat ~ .edit { margin-left: 6px; }
 .head .stat ~ .close { margin-left: 6px; }
 .card.explore .row > .num:first-child .fold { visibility: visible; position: relative; z-index: 10; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; }

@@ -1,5 +1,5 @@
 import { Handle, MarkerType, type Node, type NodeProps, Position, useNodeId, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, type CSSProperties, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
@@ -239,6 +239,17 @@ function ThreadView({ thread }: { thread: Thread }) {
         </div>
       ))}
       {replying ? <Composer onCancel={() => setReplying(false)} onSubmit={reply} /> : <button onClick={() => setReplying(true)}>Reply</button>}
+    </div>
+  );
+}
+
+/** Places line-level extras (threads, composer) in the code column, past both gutters. */
+function InCode({ children }: { children: ReactNode }) {
+  return (
+    <div className="row in-code">
+      <span />
+      <span />
+      <div className="slot">{children}</div>
     </div>
   );
 }
@@ -504,6 +515,15 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     threads.filter((t) => t.path === data.path && (t.newLine !== null ? r.t !== "-" && r.n === t.newLine : r.t === "-" && r.o === t.oldLine));
 
   const body: ReactNode[] = [];
+  const gutters = useMemo(() => {
+    // Leading space keeps the hover "+" comment button clear of the numbers.
+    const lead = file ? 20 : 0;
+    const width = (k: "n" | "o", extra = 0) => {
+      const max = data.rows.reduce((m, r) => Math.max(m, r[k] ?? 0), 0);
+      return max ? `calc(${String(max).length}ch + ${10 + extra}px)` : `${extra}px`;
+    };
+    return { "--gutter-n": width("n"), "--gutter-o": width("o", lead) } as CSSProperties;
+  }, [data.rows, file]);
   const gapList = gaps(data.windows, total);
   for (let w = 0; w <= data.windows.length; w++) {
     const gap = gapList.find((g) => g.g === w);
@@ -563,7 +583,11 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
           {hs?.has(`r${i}`) && <Handle className={ex ? "conn" : ""} id={`r${i}`} isConnectable={!!ex} position={Position.Right} type="source" />}
           {hs?.has(`t${i}`) && <Handle id={`t${i}`} isConnectable={!!ex} position={Position.Left} type="target" />}
         </div>,
-        ...threadsAt(r).map((t) => <ThreadView key={t.id} thread={t} />),
+        ...threadsAt(r).map((t) => (
+          <InCode key={t.id}>
+            <ThreadView thread={t} />
+          </InCode>
+        )),
 
       );
       if (ex && sel?.[1] === i && r.n !== undefined) {
@@ -577,12 +601,16 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             </div>,
           );
       }
-      if (composer === i) body.push(<Composer key="composer" onCancel={() => setComposer(null)} onSubmit={(text) => postThread(r, text)} />);
+      if (composer === i) body.push(
+          <InCode key="composer">
+            <Composer onCancel={() => setComposer(null)} onSubmit={(text) => postThread(r, text)} />
+          </InCode>,
+        );
     }
   }
 
   return (
-    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}${symbols ? " syms" : ""}`} ref={card}>
+    <div className={`card ${data.kind}${data.reviewed ? " reviewed" : ""}${ex ? " explore" : ""}${symbols ? " syms" : ""}`} ref={card} style={gutters}>
       {ex && <HoverHandles card={card} has={hs} id={id} />}
       {data.kind === "def" && <Handle id="head" isConnectable={false} position={Position.Left} type="target" />}
       {hs?.has("in") && <Handle id="in" isConnectable={false} position={Position.Left} type="target" />}
