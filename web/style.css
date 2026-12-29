@@ -43,6 +43,9 @@ header { display: flex; gap: 12px; align-items: baseline; padding: 8px 14px; bor
 header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .mr-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .muted { color: var(--muted); }
+header .branch { font: 12px ui-monospace, Menlo, monospace; color: inherit; background: none; border: 0; border-radius: 4px; padding: 0 4px; cursor: copy; }
+header .branch:hover { background: var(--bg); color: var(--text); }
+header .branch.copied { color: var(--accent); }
 .status { margin-left: auto; color: var(--accent); }
 .react-flow {
   flex: 1;
@@ -103,10 +106,33 @@ header a { color: var(--accent); font-weight: 600; text-decoration: none; }
 
 .thread, .composer { margin: 4px 10px 6px 80px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); font-size: 12px; }
 .thread.resolved { opacity: 0.6; }
+.thread.collapsed { display: flex; gap: 4px; align-items: baseline; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+.thread.collapsed .preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.thread.collapsed .count { color: var(--muted); font-size: 11px; }
+.thread .chevron { color: var(--muted); }
+.thread button.chevron { border: 0; padding: 0 4px 0 0; background: none; color: var(--muted); font-size: 11px; }
 .note + .note { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .note .author { font-weight: 600; }
 .note .when { color: var(--muted); font-size: 11px; }
-.note .body { white-space: pre-wrap; margin: 2px 0 4px; }
+.note .body { margin: 2px 0 4px; white-space: normal; font-family: system-ui, sans-serif; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 4px 0; white-space: pre-line; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 8px 0 4px; font-size: 13px; }
+.md h1 { font-size: 15px; } .md h2 { font-size: 14px; }
+.md ul, .md ol { margin: 4px 0; padding-left: 20px; }
+.md li.task { list-style: none; margin-left: -18px; }
+.md li.task > input { margin: 0 4px 0 0; vertical-align: middle; }
+.md li.task > p:first-of-type { display: inline; }
+.md li.task > :is(ul, ol) { margin-left: 18px; }
+.md a { color: var(--pine); }
+.md code { font: 11px ui-monospace, monospace; padding: 0 3px; border-radius: 3px; background: var(--overlay); }
+.md pre { margin: 4px 0; padding: 6px 8px; border-radius: 4px; background: var(--overlay); overflow-x: auto; }
+.md pre code { padding: 0; background: none; white-space: pre; }
+.md blockquote { margin: 4px 0; padding-left: 8px; border-left: 3px solid var(--border); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--border); }
+.md table { border-collapse: collapse; margin: 4px 0; }
+.md th, .md td { border: 1px solid var(--border); padding: 2px 6px; }
 .composer textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: 12px system-ui, sans-serif; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 4px; }
 .composer .actions { display: flex; gap: 6px; margin-top: 4px; }
 .error { color: var(--del-text); margin-top: 2px; }

@@ -1,9 +1,10 @@
-import { Handle, MarkerType, type Node, type NodeProps, Position, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
+import { Handle, MarkerType, type Node, type NodeProps, Position, useNodeId, useReactFlow, useUpdateNodeInternals, type XYPosition } from "@xyflow/react";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Def, Link, Mr, MrFile, NewComment, Note, Ref, Sym, Thread } from "../shared/api.ts";
 import type { Bookmark } from "../shared/explore.ts";
 import { type FileRows, foldEnds, gaps, type Gap, hide, merge, NAMES, reveal, type Row, type Tok, type Win, windowFor } from "../shared/diff.ts";
+import { Markdown } from "./Markdown.tsx";
 
 /** `base` is the git revision explore diffs the working tree against; empty means HEAD. */
 export type CodeData = { base?: string; collapsed?: boolean; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
@@ -188,9 +189,35 @@ export function Composer({ initial = "", label = "Comment", onCancel, onSubmit, 
   );
 }
 
+/** Collapse choices outlive the node, so closing and reopening a file keeps them. */
+const collapsedThreads = new Map<string, boolean>();
+
 function ThreadView({ thread }: { thread: Thread }) {
-  const { setThreads } = useContext(Ctx);
+  const { mr, setThreads } = useContext(Ctx);
   const [replying, setReplying] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => collapsedThreads.get(thread.id) ?? thread.resolved);
+  const nodeId = useNodeId();
+  const updateInternals = useUpdateNodeInternals();
+  useLayoutEffect(() => {
+    if (nodeId) updateInternals(nodeId);
+  }, [collapsed, nodeId, updateInternals]);
+  const toggle = () => {
+    collapsedThreads.set(thread.id, !collapsed);
+    setCollapsed(!collapsed);
+    setReplying(false);
+  };
+  const [first] = thread.notes;
+  if (collapsed)
+    return (
+      <div className={`thread collapsed nodrag${thread.resolved ? " resolved" : ""}`} onClick={toggle} title="Expand thread">
+        <span className="chevron">▸</span> <span className="author">{first?.author}</span>{" "}
+        <span className="preview">{first?.body.replace(/\s+/g, " ")}</span>
+        <span className="count">
+          {thread.notes.length > 1 && `${thread.notes.length - 1} ${thread.notes.length === 2 ? "reply" : "replies"}`}
+          {thread.resolved && " · resolved"}
+        </span>
+      </div>
+    );
   const reply = async (text: string) => {
     const note = await post<Note>("/api/comment", { text, threadId: thread.id } satisfies NewComment);
     setThreads((ts) => ts.map((t) => (t.id === thread.id ? { ...t, notes: [...t.notes, note] } : t)));
@@ -198,10 +225,17 @@ function ThreadView({ thread }: { thread: Thread }) {
   };
   return (
     <div className={`thread nodrag${thread.resolved ? " resolved" : ""}`}>
-      {thread.notes.map((n) => (
+      {thread.notes.map((n, i) => (
         <div className="note" key={n.id}>
+          {i === 0 && (
+            <button aria-label="Collapse thread" className="chevron" onClick={toggle} title="Collapse thread">
+              ▾
+            </button>
+          )}
           <span className="author">{n.author}</span> <span className="when">{new Date(n.createdAt).toLocaleString()}</span>
-          <div className="body">{n.body}</div>
+          <div className="body">
+            <Markdown src={n.body} webUrl={mr?.webUrl} />
+          </div>
         </div>
       ))}
       {replying ? <Composer onCancel={() => setReplying(false)} onSubmit={reply} /> : <button onClick={() => setReplying(true)}>Reply</button>}

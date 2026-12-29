@@ -52,6 +52,20 @@ function layout(nodes: AnyNode[]): AnyNode[] {
   return nodes.map((n) => ({ ...n, position: pos.get(n.id) ?? n.position }));
 }
 
+function Branch({ name }: { name: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(name).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    });
+  return (
+    <button className={`branch${copied ? " copied" : ""}`} onClick={copy} title="Copy branch name" type="button">
+      {copied ? "copied ✓" : name}
+    </button>
+  );
+}
+
 function App({ mr }: { mr: Mr }) {
   const [nodes, setNodes] = useState<AnyNode[]>(() => initialNodes(mr));
   const [edges, , onEdgesChange] = useEdgesState<Edge>([]);
@@ -96,7 +110,7 @@ function App({ mr }: { mr: Mr }) {
         </a>
         <span className="mr-title">{mr.title}</span>
         <span className="muted">
-          {mr.author} · {mr.sourceBranch} → {mr.targetBranch}
+          {mr.author} · <Branch name={mr.sourceBranch} /> → <Branch name={mr.targetBranch} />
         </span>
         <span className="status">{status}</span>
         <span className="muted">
