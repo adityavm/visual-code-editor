@@ -226,7 +226,7 @@ function ThreadView({ thread }: { thread: Thread }) {
   return (
     <div className={`thread nodrag${thread.resolved ? " resolved" : ""}`}>
       {thread.notes.map((n, i) => (
-        <div className={`note${n.username === mr?.me ? " mine" : ""}`} key={n.id}>
+        <div className={`note${mr?.me && n.username === mr.me ? " mine" : ""}`} key={n.id}>
           {i === 0 && (
             <button aria-label="Collapse thread" className="chevron" onClick={toggle} title="Collapse thread">
               ▾
