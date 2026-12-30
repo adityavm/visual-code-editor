@@ -563,7 +563,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             </button>
           )}
           <span className="code">
-            {r.t}
+            {r.t === "+" ? " " : r.t}
             <Code
               k={r.k}
               onPick={pickable && r.n !== undefined ? (col, el, at) => (at ? setMenu({ at, col, el, row: i }) : open(i, col, el)) : undefined}
