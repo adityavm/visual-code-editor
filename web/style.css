@@ -113,7 +113,14 @@ header .branch.copied { color: var(--accent); }
 .thread.collapsed .count { color: var(--muted); font-size: 11px; }
 .thread .chevron { color: var(--muted); }
 .thread button.chevron { border: 0; padding: 0 4px 0 0; background: none; color: var(--muted); font-size: 11px; }
-.note + .note { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.note { margin: 0 -4px; padding: 4px 6px; border-radius: 4px; border-left: 3px solid transparent; }
+.note + .note { margin-top: 4px; }
+.note:nth-child(even) { background: var(--overlay); }
+.note.mine { background: color-mix(in srgb, var(--pine) 14%, var(--card)); border-left-color: var(--pine); }
+.row > .num:nth-child(2):has(.fold) { position: relative; }
+.card:not(.explore) .row > .num:nth-child(2) { padding-right: 16px; }
+.card:not(.explore) .num .fold { position: absolute; right: 2px; top: 0; width: 12px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; opacity: 0.5; }
+.card:not(.explore) .num .fold:hover { color: var(--gold); opacity: 1; }
 .note .author { font-weight: 600; }
 .note .when { color: var(--muted); font-size: 11px; }
 .note .body { margin: 2px 0 4px; white-space: normal; font-family: system-ui, sans-serif; }

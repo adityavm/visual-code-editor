@@ -226,7 +226,7 @@ function ThreadView({ thread }: { thread: Thread }) {
   return (
     <div className={`thread nodrag${thread.resolved ? " resolved" : ""}`}>
       {thread.notes.map((n, i) => (
-        <div className="note" key={n.id}>
+        <div className={`note${n.username === mr?.me ? " mine" : ""}`} key={n.id}>
           {i === 0 && (
             <button aria-label="Collapse thread" className="chevron" onClick={toggle} title="Collapse thread">
               ▾
@@ -442,7 +442,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
     [data.rows, data.windows],
   );
 
-  const ends = useMemo(() => (ex ? foldEnds(data.rows) : []), [data.rows, ex]);
+  const ends = useMemo(() => foldEnds(data.rows), [data.rows]);
   const marks = ex?.bookmarks.filter((b) => b.path === data.path) ?? [];
   const markKey = marks.map((b) => `${b.id}:${b.line}-${b.end}:${b.comment}`).join();
   useEffect(() => updateInternals(id), [composer, data.windows, handleKey, id, markKey, marking, sel, threads, updateInternals]);
@@ -522,8 +522,10 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       const max = data.rows.reduce((m, r) => Math.max(m, r[k] ?? 0), 0);
       return max ? `calc(${String(max).length}ch + ${10 + extra}px)` : `${extra}px`;
     };
-    return { "--gutter-n": width("n"), "--gutter-o": width("o", lead) } as CSSProperties;
+    return { "--gutter-n": width("n", 10), "--gutter-o": width("o", lead) } as CSSProperties;
   }, [data.rows, file]);
+  const fold = (i: number, win: Win) =>
+    flow.updateNodeData(id, { windows: i < win[1] ? hide(data.windows, i + 1, ends[i]) : merge([...data.windows, [i + 1, ends[i]]]) });
   const gapList = gaps(data.windows, total);
   for (let w = 0; w <= data.windows.length; w++) {
     const gap = gapList.find((g) => g.g === w);
@@ -546,18 +548,14 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} data-i={i} key={i}>
           <span className="num">
             {ex && ends[i] > i ? (
-              <FoldToggle
-                open={i < win[1]}
-                toggle={() =>
-                  flow.updateNodeData(id, { windows: i < win[1] ? hide(data.windows, i + 1, ends[i]) : merge([...data.windows, [i + 1, ends[i]]]) })
-                }
-              />
+              <FoldToggle open={i < win[1]} toggle={() => fold(i, win)} />
             ) : (
               (r.o ?? "")
             )}
           </span>
           <span className={`num${ex ? " pick" : ""}`} onClick={ex && r.n !== undefined ? pickLine : undefined}>
             {(ex ? (r.n ?? r.o) : r.n) ?? ""}
+            {!ex && ends[i] > i && <FoldToggle open={i < win[1]} toggle={() => fold(i, win)} />}
           </span>
           {file && (
             <button aria-label="Comment on line" className="plus" onClick={() => setComposer(i)}>

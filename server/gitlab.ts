@@ -25,7 +25,7 @@ export function sh(cmd: string, args: string[], cwd: string, input?: string): Pr
 }
 
 type GlNote = {
-  author: { name: string };
+  author: { name: string; username: string };
   body: string;
   created_at: string;
   id: number;
@@ -43,7 +43,7 @@ export const STATE_DIR = path.join(os.homedir(), ".local", "state", "mr-canvas")
 export const TS_LIB = path.dirname(fileURLToPath(import.meta.resolve("typescript")));
 export const MAX_FILE = 2_000_000;
 
-const toNote = (n: GlNote): Note => ({ author: n.author.name, body: n.body, createdAt: n.created_at, id: n.id });
+const toNote = (n: GlNote): Note => ({ author: n.author.name, body: n.body, createdAt: n.created_at, id: n.id, username: n.author.username });
 
 function toThread(d: GlDiscussion): Thread[] {
   const pos = d.notes[0]?.position;
@@ -93,9 +93,10 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
   await sh("git", ["cat-file", "-e", `${head}^{commit}`], root).catch(() =>
     sh("git", ["fetch", "origin", `refs/merge-requests/${iid}/head`], root),
   );
-  const [diffs, discussions] = await Promise.all([
+  const [diffs, discussions, me] = await Promise.all([
     pages<GlDiff>(`${mrPath}/diffs?per_page=100`),
     pages<GlDiscussion>(`${mrPath}/discussions?per_page=100`),
+    api<{ username: string }>("user"),
   ]);
   const attrs = await minimised(root, head, diffs.map((d) => d.new_path));
   const diffOf = new Map(diffs.map((d) => [d.new_path, d.diff]));
@@ -184,6 +185,7 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
       author: mr.author.name,
       files,
       iid: mr.iid,
+      me: me.username,
       sourceBranch: mr.source_branch,
       targetBranch: mr.target_branch,
       threads: discussions.flatMap(toThread),

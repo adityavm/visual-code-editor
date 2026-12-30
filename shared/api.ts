@@ -24,7 +24,7 @@ export type MrFile = {
   windows: Win[];
 };
 
-export type Note = { author: string; body: string; createdAt: string; id: number };
+export type Note = { author: string; body: string; createdAt: string; id: number; username: string };
 
 export type Thread = { id: string; newLine: number | null; notes: Note[]; oldLine: number | null; path: string; resolved: boolean };
 
@@ -32,6 +32,8 @@ export type Mr = {
   author: string;
   files: MrFile[];
   iid: number;
+  /** Username of whoever runs mr-canvas, to pick out their own comments. */
+  me: string;
   sourceBranch: string;
   targetBranch: string;
   threads: Thread[];
