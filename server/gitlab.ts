@@ -124,6 +124,7 @@ export async function loadMr(root: string, iid: string): Promise<Review> {
       const view = reason ? null : highlight(d.new_path, fullRows(d.diff, status === "deleted" ? null : await content(d.new_path)));
       return {
         added: count(d.diff, "+"),
+        fns: view?.fns ?? [],
         minimised: reason,
         oldPath: d.old_path,
         path: d.new_path,

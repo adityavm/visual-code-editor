@@ -17,6 +17,7 @@ import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Link, Mr, Thread } from "../shared/api.ts";
+import { foldBodies } from "../shared/diff.ts";
 import { autoEdges, collapse, pushDown } from "./canvas.ts";
 import { type AnyNode, CodeNode, Ctx, getJson, PillNode, RefsNode, WIDTH } from "./CodeNode.tsx";
 import "./style.css";
@@ -29,7 +30,7 @@ function initialNodes(mr: Mr): AnyNode[] {
     const id = `file:${f.path}`;
     const position = { x: 0, y: 0 };
     if (f.minimised || !f.rows) return { data: { file: f }, id, position, type: "pill" };
-    const data = { inMr: true, kind: "file" as const, path: f.path, reviewed: f.reviewed, rows: f.rows, title: "", windows: f.windows };
+    const data = { fns: f.fns, inMr: true, kind: "file" as const, path: f.path, reviewed: f.reviewed, rows: f.rows, title: "", windows: f.windows };
     return { data, dragHandle: ".head", id, position, type: "code" };
   });
 }
@@ -72,6 +73,7 @@ function App({ mr }: { mr: Mr }) {
   const [threads, setThreads] = useState<Thread[]>(mr.threads);
   const [status, setStatus] = useState("");
   const [ready, setReady] = useState(false);
+  const [folded, setFolded] = useState(false);
   const [links, setLinksMap] = useState(() => new Map<string, Link[]>());
   const setLinks = useCallback((id: string, l: Link[]) => setLinksMap((m) => new Map(m).set(id, l)), []);
   const visibleKey = nodes.map((n) => (n.type === "code" ? `${n.id}:${n.data.windows.join(";")}` : "")).join("|");
@@ -99,6 +101,11 @@ function App({ mr }: { mr: Mr }) {
   }, [fitView, initialized, ready]);
 
   const onNodesChange = useCallback((changes: NodeChange<AnyNode>[]) => setNodes((ns) => pushDown(ns, applyNodeChanges(changes, ns), changes)), []);
+  const hasFns = mr.files.some((f) => f.fns?.length);
+  const toggleFns = () => {
+    setNodes((ns) => ns.map((n) => (n.type === "code" && n.data.fns?.length ? { ...n, data: { ...n.data, windows: foldBodies(n.data.windows, n.data.fns, !folded) } } : n)));
+    setFolded(!folded);
+  };
   const added = mr.files.reduce((s, f) => s + f.added, 0);
   const removed = mr.files.reduce((s, f) => s + f.removed, 0);
 
@@ -113,6 +120,11 @@ function App({ mr }: { mr: Mr }) {
           {mr.author} · <Branch name={mr.sourceBranch} /> → <Branch name={mr.targetBranch} />
         </span>
         <span className="status">{status}</span>
+        {hasFns && (
+          <button className="link" onClick={toggleFns} title={folded ? "Expand every function body" : "Collapse every function body"} type="button">
+            {folded ? "Expand functions" : "Collapse functions"}
+          </button>
+        )}
         <span className="muted">
           {reviewed}/{cards.length} reviewed · {mr.files.length} files · <span className="plus-n">+{added}</span> <span className="minus-n">−{removed}</span>
         </span>

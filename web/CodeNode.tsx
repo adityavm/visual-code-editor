@@ -7,7 +7,7 @@ import { type FileRows, foldEnds, gaps, type Gap, hide, merge, NAMES, reveal, ty
 import { Markdown } from "./Markdown.tsx";
 
 /** `base` is the git revision explore diffs the working tree against; empty means HEAD. */
-export type CodeData = { base?: string; collapsed?: boolean; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
+export type CodeData = { base?: string; collapsed?: boolean; fns?: Win[]; inMr: boolean; kind: "def" | "file"; path: string; reviewed?: boolean; rows: Row[]; title: string; windows: Win[] };
 export type CodeNodeT = Node<CodeData, "code">;
 export type PillNodeT = Node<{ file: MrFile }, "pill">;
 export type RefsNodeT = Node<{ name: string; refs: Ref[] }, "refs">;
@@ -411,6 +411,21 @@ function HoverHandles({ card, has, id }: { card: RefObject<HTMLDivElement | null
   );
 }
 
+const BUBBLE = "M2 2h12v9H6l-3 3v-3H2z";
+
+/** Marks a folded block that hides comment threads; clicking unfolds it. */
+function HiddenThreads({ onOpen, threads }: { onOpen: () => void; threads: Thread[] }) {
+  const open = threads.filter((t) => !t.resolved).length;
+  const label = `${threads.length} ${threads.length === 1 ? "thread" : "threads"} folded${open < threads.length ? ` (${threads.length - open} resolved)` : ""}, click to unfold`;
+  return (
+    <button aria-label={label} className={`hidden-threads${open ? "" : " resolved"}`} onClick={onOpen} title={label} type="button">
+      <svg aria-hidden="true" viewBox="0 0 16 16">
+        <path d={BUBBLE} />
+      </svg>
+    </button>
+  );
+}
+
 function FoldToggle({ open, toggle }: { open: boolean; toggle: () => void }) {
   return (
     <button aria-label={open ? "Fold" : "Unfold"} className="fold" onClick={toggle}>
@@ -474,10 +489,10 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
       if (!def) return setStatus("No definition found");
       if (def.path === data.path && def.line === line) return setStatus("Already at the definition");
       const target = `def:${def.path}:${def.line}`;
-      const { rows } = await rowsFor(def.path);
+      const { fns, rows } = await rowsFor(def.path);
       const win = windowFor(rows, def.line, def.endLine);
       const inMr = !!mr?.files.some((f) => f.path === def.path);
-      const box = { inMr, kind: "def" as const, path: def.path, rows, title: el.textContent ?? "", windows: [win] };
+      const box = { fns, inMr, kind: "def" as const, path: def.path, rows, title: el.textContent ?? "", windows: [win] };
       place(flow, id, el, { data: box, dragHandle: ".head", id: target, type: "code" }, (win[1] - win[0] + 1) * ROW_H + 80);
       connect(flow, id, `r${row}`, target);
       setStatus("");
@@ -550,6 +565,7 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
         anchor.current = i;
         setSel(sel?.[0] === i && sel[1] === i ? null : [i, i]);
       };
+      const hidden = !ex && ends[i] > i && i === win[1] ? data.rows.slice(i + 1, ends[i] + 1).flatMap(threadsAt) : [];
       body.push(
         <div className={`row ${r.t === "+" ? "add" : r.t === "-" ? "del" : "ctx"}${marked ? " bm" : ""}${selected ? " sel" : ""}`} data-i={i} key={i}>
           <span className="num">
@@ -563,7 +579,8 @@ export function CodeNode({ data, id }: NodeProps<CodeNodeT>) {
             {(ex ? (r.n ?? r.o) : r.n) ?? ""}
             {!ex && ends[i] > i && <FoldToggle open={i < win[1]} toggle={() => fold(i, win)} />}
           </span>
-          {file && (
+          {hidden.length > 0 && <HiddenThreads onOpen={() => fold(i, win)} threads={hidden} />}
+          {file && !hidden.length && (
             <button aria-label="Comment on line" className="plus" onClick={() => setComposer(i)}>
               +
             </button>

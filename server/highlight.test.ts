@@ -28,3 +28,13 @@ test("highlight tokenizes removed rows as the old file", () => {
   ]);
   assert.equal(highlight("a.md", fullRows("", "# hi\n")).rows[0].k, undefined);
 });
+
+test("functionBodies finds block bodies between brace rows, skipping removed rows", () => {
+  const src = "function f() {\n  const g = () => {\n    return 1;\n  };\n  return g;\n}\nconst h = () => 2;\n";
+  const fr = fullRows("@@ -1,2 +1,2 @@\n function f() {\n-  old();\n+  const g = () => {\n", src);
+  assert.deepEqual(highlight("a.ts", fr).fns, [
+    [1, 5],
+    [3, 3],
+  ]);
+  assert.equal(highlight("a.md", fullRows("", "x\n")).fns, undefined);
+});

@@ -248,3 +248,7 @@ header .mem { font: 12px ui-monospace, Menlo, monospace; margin-left: auto; padd
 .bookmark-side:has(.composer) { z-index: 6; }
 .head .collapse { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); cursor: pointer; font: inherit; }
 .head .collapse:hover { color: var(--gold); }
+.hidden-threads { position: absolute; left: 2px; top: 1px; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--gold); cursor: pointer; }
+.hidden-threads svg { width: 14px; height: 14px; fill: currentColor; }
+.hidden-threads.resolved { color: var(--muted); }
+.hidden-threads:hover { color: var(--accent); }

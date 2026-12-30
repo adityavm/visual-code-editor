@@ -10,7 +10,8 @@ export type Row = { k?: Tok[]; n?: number; o?: number; s: string; t: " " | "+" |
 /** Inclusive row-index range that is shown. */
 export type Win = [number, number];
 
-export type FileRows = { rows: Row[]; windows: Win[] };
+/** fns: row ranges of function bodies, between the opening and closing brace rows. */
+export type FileRows = { fns?: Win[]; rows: Row[]; windows: Win[] };
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -123,6 +124,14 @@ export function foldEnds(rows: Row[]): number[] {
   });
   close(-1);
   return ends;
+}
+
+/** Folds or unfolds every body in fns whose opening row is shown; outer bodies go first so nested ones follow. */
+export function foldBodies(wins: Win[], fns: Win[], fold: boolean): Win[] {
+  const shown = (i: number) => wins.some(([a, b]) => a <= i && i <= b);
+  for (const [a, b] of [...fns].sort((x, y) => x[0] - y[0]))
+    if (shown(a - 1)) wins = fold ? hide(wins, a, b) : merge([...wins, [a, b]]);
+  return wins;
 }
 
 export function hide(wins: Win[], from: number, to: number): Win[] {

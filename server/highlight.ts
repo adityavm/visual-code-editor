@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { FileRows, Tok } from "../shared/diff.ts";
+import type { FileRows, Row, Tok, Win } from "../shared/diff.ts";
 
 const SKIP = new Set([ts.ClassificationType.operator, ts.ClassificationType.punctuation, ts.ClassificationType.text, ts.ClassificationType.whiteSpace]);
 
@@ -46,10 +46,31 @@ export function tokenize(ext: string, lines: string[]): Tok[][] {
   return out;
 }
 
+/** Body ranges of the head file's functions, as row indices strictly between the brace rows. */
+export function functionBodies(ext: string, rows: Row[]): Win[] {
+  const head = rows.flatMap((r, i) => (r.t === "-" ? [] : [i]));
+  if (!head.length) return [];
+  const kind = { ".js": ts.ScriptKind.JS, ".jsx": ts.ScriptKind.JSX, ".tsx": ts.ScriptKind.TSX }[ext.replace(/^\.[cm]/, ".")] ?? ts.ScriptKind.TS;
+  const src = ts.createSourceFile(`f${ext}`, head.map((i) => rows[i].s).join("\n"), ts.ScriptTarget.Latest, false, kind);
+  const out: Win[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isFunctionLike(n) && "body" in n && n.body && ts.isBlock(n.body as ts.Node)) {
+      const body = n.body as ts.Block;
+      const from = head[src.getLineAndCharacterOfPosition(body.getStart(src)).line];
+      const to = head[src.getLineAndCharacterOfPosition(body.end - 1).line];
+      if (to - from > 1) out.push([from + 1, to - 1]);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(src);
+  return out;
+}
+
 /** Ctx and added rows are tokenized as the new file, removed rows as the old one. */
 export function highlight(path: string, fr: FileRows): FileRows {
   const ext = /\.(?:[cm]?[jt]sx?|json)$/.exec(path)?.[0];
   if (!ext) return fr;
+  if (ext !== ".json") fr.fns = functionBodies(ext, fr.rows);
   for (const side of ["n", "o"] as const) {
     const rows = fr.rows.filter((r) => r[side] !== undefined);
     if (!rows.some((r) => (side === "n" ? r.t !== "-" : r.t === "-"))) continue;

@@ -14,6 +14,7 @@ export type Sym = { depth: number; kind: string; line: number; name: string };
 
 export type MrFile = {
   added: number;
+  fns: Win[];
   minimised: "binary" | "generated" | "too large" | null;
   oldPath: string;
   path: string;
