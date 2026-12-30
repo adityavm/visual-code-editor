@@ -123,6 +123,8 @@ header .branch.copied { color: var(--accent); }
 .card:not(.explore) .num .fold:hover { color: var(--gold); opacity: 1; }
 .note .author { font-weight: 600; }
 .note .when { color: var(--muted); font-size: 11px; }
+a.when { text-decoration: none; }
+a.when:hover { text-decoration: underline; }
 .note .body { margin: 2px 0 4px; white-space: normal; font-family: system-ui, sans-serif; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }

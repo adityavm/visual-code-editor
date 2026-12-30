@@ -232,7 +232,13 @@ function ThreadView({ thread }: { thread: Thread }) {
               ▾
             </button>
           )}
-          <span className="author">{n.author}</span> <span className="when">{new Date(n.createdAt).toLocaleString()}</span>
+          <span className="author">{n.author}</span> {mr?.webUrl ? (
+            <a className="when" href={`${mr.webUrl}#note_${n.id}`} rel="noreferrer" target="_blank" title="Open in GitLab">
+              {new Date(n.createdAt).toLocaleString()}
+            </a>
+          ) : (
+            <span className="when">{new Date(n.createdAt).toLocaleString()}</span>
+          )}
           <div className="body">
             <Markdown src={n.body} webUrl={mr?.webUrl} />
           </div>
